@@ -1,0 +1,187 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<title>Чат</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #14121F; color: #F4F1FF; font-family: -apple-system, "Segoe UI", Roboto, sans-serif; }
+  #root { padding: 20px; max-width: 480px; margin: 0 auto; min-height: 100vh; display: flex; flex-direction: column; }
+  .small { font-size: 13px; font-weight: 700; color: #A9A3C7; }
+  h1 { margin: 4px 0 0; font-size: 24px; font-weight: 800; }
+  .row { display: flex; justify-content: space-between; align-items: center; }
+  .badge { padding: 6px 12px; border-radius: 999px; font-size: 12px; font-weight: 800; color: #14121F; }
+  .label { margin: 22px 0 10px; font-size: 12px; font-weight: 800; letter-spacing: .08em; color: #A9A3C7; }
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; }
+  .chip { height: 44px; padding: 0 18px; border: 0; border-radius: 999px; background: #1E1B33; color: #F4F1FF; font-size: 14px; font-weight: 800; }
+  .chip.on { background: #C6F432; color: #14121F; }
+  .card { background: #1E1B33; border-radius: 18px; padding: 14px 16px; font-size: 14px; line-height: 1.4; }
+  .card p { margin: 0 0 10px; display: flex; gap: 10px; }
+  .card p:last-child { margin: 0; }
+  .card b { color: #C6F432; }
+  .check { display: flex; align-items: center; gap: 12px; min-height: 44px; margin-top: 6px; font-size: 14px; font-weight: 700; }
+  .check input { width: 24px; height: 24px; accent-color: #C6F432; margin: 0; }
+  textarea { width: 100%; background: #1E1B33; color: #F4F1FF; border: 1px solid #2E2A4A; border-radius: 16px; padding: 14px 16px; font: inherit; font-size: 15px; line-height: 1.4; resize: none; }
+  .btn { margin-top: auto; height: 56px; border: 0; border-radius: 18px; background: #C6F432; color: #14121F; font-size: 17px; font-weight: 800; }
+  .btn:disabled { opacity: .4; }
+  .spacer { height: 20px; flex: 0 0 auto; }
+  .center { margin-top: 90px; text-align: center; display: flex; flex-direction: column; align-items: center; gap: 14px; }
+  .note { font-size: 15px; line-height: 1.5; color: #A9A3C7; max-width: 320px; }
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script>
+const tg = window.Telegram && window.Telegram.WebApp;
+const root = document.getElementById("root");
+
+function h(tag, cls, text) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text !== undefined) e.textContent = text;
+  return e;
+}
+
+function header(sub, title, badgeText, badgeColor) {
+  const row = h("div", "row");
+  const left = h("div");
+  left.append(h("div", "small", sub), h("h1", "", title));
+  const b = h("div", "badge", badgeText);
+  b.style.background = badgeColor;
+  row.append(left, b);
+  return row;
+}
+
+function message(title, text) {
+  root.innerHTML = "";
+  const box = h("div", "center");
+  box.append(h("h1", "", title), h("div", "note", text));
+  root.append(box);
+}
+
+function renderNewbie(cfg) {
+  root.innerHTML = "";
+  let chosen = null;
+  root.append(header("Тебя пока нет в чате", "Вступление в чат", "Новичок", "#B9A8FF"));
+
+  root.append(h("div", "label", "1. КТО ТЫ В ЧАТЕ"));
+  const chips = h("div", "chips");
+  const chipEls = cfg.roles.map((r) => {
+    const c = h("button", "chip", r);
+    c.type = "button";
+    c.onclick = () => {
+      chosen = r;
+      chipEls.forEach((x) => x.classList.toggle("on", x === c));
+      refresh();
+    };
+    return c;
+  });
+  chips.append(...chipEls);
+  root.append(chips);
+
+  root.append(h("div", "label", "2. ПРАВИЛА ЧАТА"));
+  const rules = h("div", "card");
+  cfg.rules.forEach((r, i) => {
+    const p = h("p");
+    p.append(h("b", "", String(i + 1)), h("span", "", r));
+    rules.append(p);
+  });
+  root.append(rules);
+
+  const check = h("label", "check");
+  const box = document.createElement("input");
+  box.type = "checkbox";
+  box.onchange = () => refresh();
+  check.append(box, h("span", "", "С правилами ознакомился(ась) и согласен(на)"));
+  root.append(check);
+
+  const wishLabel = h("label", "label", "3. ТВОИ ПОЖЕЛАНИЯ");
+  wishLabel.htmlFor = "wish";
+  root.append(wishLabel);
+  const wish = document.createElement("textarea");
+  wish.id = "wish";
+  wish.rows = 3;
+  wish.maxLength = 500;
+  wish.value = "Желаю найти друзей и хорошо провести время";
+  root.append(wish);
+
+  root.append(h("div", "spacer"));
+  const btn = h("button", "btn", "Отправить заявку");
+  btn.type = "button";
+  btn.disabled = true;
+  root.append(btn);
+
+  function refresh() {
+    btn.disabled = !(chosen && box.checked);
+  }
+
+  btn.onclick = async () => {
+    btn.disabled = true;
+    btn.textContent = "Отправляю...";
+    const res = await fetch("/api/apply", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ initData: tg.initData, role: chosen, wish: wish.value }),
+    });
+    if (res.ok) {
+      message("Заявка отправлена", "Админ посмотрит анкету и ответит. После одобрения бот пришлёт ссылку-приглашение в личные сообщения.");
+    } else if (res.status === 429) {
+      btn.textContent = "Подожди минуту и повтори";
+      setTimeout(() => { btn.textContent = "Отправить заявку"; refresh(); }, 3000);
+    } else {
+      btn.textContent = "Ошибка, попробуй ещё раз";
+      setTimeout(() => { btn.textContent = "Отправить заявку"; refresh(); }, 3000);
+    }
+  };
+}
+
+function renderMember(cfg) {
+  root.innerHTML = "";
+  root.append(header("Ты в чате", "Привет, " + cfg.name, "Участник", "#7BF0B0"));
+  const box = h("div", "center");
+  box.append(h("div", "note", "Здесь появятся игра, таблица лидеров и галерея артов."));
+  root.append(box);
+}
+
+function renderAdmin(cfg) {
+  root.innerHTML = "";
+  root.append(header("Ты админ чата", "Привет, " + cfg.name, "Админ", "#C6F432"));
+  const box = h("div", "center");
+  box.append(h("div", "note", "Здесь появятся рулетка чистки и список заявок. Новые заявки пока приходят в админский чат."));
+  root.append(box);
+}
+
+async function load() {
+  if (!tg || !tg.initData) {
+    message("Открой через Telegram", "Это приложение работает только внутри Telegram: нажми кнопку у бота.");
+    return;
+  }
+  tg.ready();
+  tg.expand();
+  let res;
+  try {
+    res = await fetch("/api/me", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ initData: tg.initData }),
+    });
+  } catch (e) {
+    message("Нет связи", "Не получилось связаться с сервером. Попробуй позже.");
+    return;
+  }
+  if (!res.ok) {
+    message("Ошибка входа", "Закрой приложение и открой заново через бота.");
+    return;
+  }
+  const cfg = await res.json();
+  if (cfg.role === "admin") renderAdmin(cfg);
+  else if (cfg.role === "member") renderMember(cfg);
+  else renderNewbie(cfg);
+}
+
+load();
+</script>
+</body>
+</html>
