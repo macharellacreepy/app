@@ -375,36 +375,46 @@ async def setup(key: str):
     ):
         raise HTTPException(status_code=403, detail="Forbidden")
 
-    if not WEBAPP_URL or not WEBHOOK_SECRET:
-        return JSONResponse({
-            "ok": False,
-            "error": "Missing WEBAPP_URL or WEBHOOK_SECRET"
-        }, status_code=500)
-
     try:
         async with create_bot() as bot:
             webhook_url = WEBAPP_URL + "/api/webhook"
 
-            await bot.set_webhook(
-                url=webhook_url,
-                secret_token=WEBHOOK_SECRET,
-                allowed_updates=["message", "callback_query"]
-            )
-
-            await bot.set_chat_menu_button(
-                menu_button=MenuButtonWebApp(
-                    text="Открыть",
-                    web_app=WebAppInfo(url=WEBAPP_URL)
+            try:
+                await bot.set_webhook(
+                    url=webhook_url,
+                    secret_token=WEBHOOK_SECRET,
+                    allowed_updates=["message", "callback_query"]
                 )
-            )
+            except Exception as e:
+                return JSONResponse({
+                    "ok": False,
+                    "step": "set_webhook",
+                    "error": type(e).__name__,
+                    "details": str(e)[:300]
+                }, status_code=500)
 
-        return {
-            "ok": True,
-            "webhook": webhook_url
-        }
+            try:
+                await bot.set_chat_menu_button(
+                    menu_button=MenuButtonWebApp(
+                        text="Открыть",
+                        web_app=WebAppInfo(url=WEBAPP_URL)
+                    )
+                )
+            except Exception as e:
+                return JSONResponse({
+                    "ok": False,
+                    "step": "set_chat_menu_button",
+                    "error": type(e).__name__,
+                    "details": str(e)[:300]
+                }, status_code=500)
+
+        return {"ok": True, "webhook": webhook_url}
 
     except Exception as e:
         return JSONResponse({
             "ok": False,
-            "error": type(e).__name__
+            "step": "create_bot",
+            "error": type(e).__name__,
+            "details": str(e)[:300]
         }, status_code=500)
+        
