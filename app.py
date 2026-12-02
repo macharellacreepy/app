@@ -51,12 +51,19 @@ app = FastAPI()
 
 def create_bot():
     if not BOT_TOKEN:
-        raise RuntimeError("Не задан BOT_TOKEN")
+        raise RuntimeError("BOT_TOKEN_EMPTY")
 
-    return Bot(
-        BOT_TOKEN,
-        default=DefaultBotProperties(parse_mode="HTML")
-    )
+    try:
+        return Bot(
+            BOT_TOKEN,
+            default=DefaultBotProperties(parse_mode="HTML")
+        )
+    except Exception as e:
+        raise RuntimeError(
+            f"BOT_TOKEN_ERROR: {type(e).__name__}"
+        )
+
+
 
 
 def check_init_data(init_data):
