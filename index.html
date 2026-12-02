@@ -2,186 +2,648 @@
 <html lang="ru">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <title>Чат</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@500;700;800&family=Unbounded:wght@600;800&display=swap" rel="stylesheet">
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
 <style>
-  * { box-sizing: border-box; }
-  body { margin: 0; background: #14121F; color: #F4F1FF; font-family: -apple-system, "Segoe UI", Roboto, sans-serif; }
-  #root { padding: 20px; max-width: 480px; margin: 0 auto; min-height: 100vh; display: flex; flex-direction: column; }
-  .small { font-size: 13px; font-weight: 700; color: #A9A3C7; }
-  h1 { margin: 4px 0 0; font-size: 24px; font-weight: 800; }
-  .row { display: flex; justify-content: space-between; align-items: center; }
-  .badge { padding: 6px 12px; border-radius: 999px; font-size: 12px; font-weight: 800; color: #14121F; }
-  .label { margin: 22px 0 10px; font-size: 12px; font-weight: 800; letter-spacing: .08em; color: #A9A3C7; }
-  .chips { display: flex; flex-wrap: wrap; gap: 8px; }
-  .chip { height: 44px; padding: 0 18px; border: 0; border-radius: 999px; background: #1E1B33; color: #F4F1FF; font-size: 14px; font-weight: 800; }
-  .chip.on { background: #C6F432; color: #14121F; }
-  .card { background: #1E1B33; border-radius: 18px; padding: 14px 16px; font-size: 14px; line-height: 1.4; }
-  .card p { margin: 0 0 10px; display: flex; gap: 10px; }
-  .card p:last-child { margin: 0; }
-  .card b { color: #C6F432; }
-  .check { display: flex; align-items: center; gap: 12px; min-height: 44px; margin-top: 6px; font-size: 14px; font-weight: 700; }
-  .check input { width: 24px; height: 24px; accent-color: #C6F432; margin: 0; }
-  textarea { width: 100%; background: #1E1B33; color: #F4F1FF; border: 1px solid #2E2A4A; border-radius: 16px; padding: 14px 16px; font: inherit; font-size: 15px; line-height: 1.4; resize: none; }
-  .btn { margin-top: auto; height: 56px; border: 0; border-radius: 18px; background: #C6F432; color: #14121F; font-size: 17px; font-weight: 800; }
-  .btn:disabled { opacity: .4; }
-  .spacer { height: 20px; flex: 0 0 auto; }
-  .center { margin-top: 90px; text-align: center; display: flex; flex-direction: column; align-items: center; gap: 14px; }
-  .note { font-size: 15px; line-height: 1.5; color: #A9A3C7; max-width: 320px; }
+:root{--bg:#14121F;--card:#1E1B33;--nav:#1B1830;--line:#2E2A4A;--text:#F4F1FF;--muted:#A9A3C7;
+--lime:#C6F432;--pink:#FF7AAE;--cyan:#5EDCF0;--orange:#FFB347;--lav:#B9A8FF;--mint:#7BF0B0;--coral:#FF8F6B;--gold:#FFC83D;--ink:#14121F}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--bg);color:var(--text);font-family:'Manrope',-apple-system,'Segoe UI',Roboto,sans-serif}
+body{overscroll-behavior:none}
+button{font-family:inherit}
+.page{max-width:480px;margin:0 auto;padding:20px 20px calc(96px + env(safe-area-inset-bottom))}
+.page.nonav{padding-bottom:28px;min-height:100vh;display:flex;flex-direction:column}
+h1{margin:4px 0 0;font-family:'Unbounded',sans-serif;font-weight:800;font-size:22px;line-height:1.2}
+h2{margin:0;font-family:'Unbounded',sans-serif;font-weight:800;font-size:20px;line-height:1.2}
+.sub{font-size:13px;font-weight:700;color:var(--muted)}
+.row{display:flex;justify-content:space-between;align-items:center;gap:12px}
+.mt{margin-top:20px}.mt2{margin-top:12px}
+.badge{padding:6px 12px;border-radius:999px;font-size:12px;font-weight:800;color:var(--ink);white-space:nowrap}
+.card{background:var(--card);border-radius:20px;padding:14px 16px}
+.lbl{font-size:12px;font-weight:800;letter-spacing:.08em;color:var(--muted);text-transform:uppercase;margin:22px 0 10px;display:block}
+.note{font-size:13px;line-height:1.4;color:var(--muted)}
+.btn{display:flex;align-items:center;justify-content:center;gap:6px;width:100%;height:56px;border:0;border-radius:18px;background:var(--lime);color:var(--ink);font-size:17px;font-weight:800;cursor:pointer}
+.btn.out{background:transparent;border:2px solid var(--lime);color:var(--lime);height:44px;border-radius:14px;font-size:15px}
+.btn.pink{background:var(--pink)}
+.btn.sm{height:44px;border-radius:14px;font-size:15px}
+.btn.ghost{background:transparent;color:var(--text);height:44px;font-size:15px;font-weight:700}
+.btn.off{opacity:.4}
+.btn:active{transform:scale(.98)}
+.av{border-radius:50%;display:flex;align-items:center;justify-content:center;color:var(--ink);font-weight:800;flex:none}
+nav{position:fixed;left:0;right:0;bottom:0;background:var(--nav);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom);z-index:20}
+nav .in{display:flex;max-width:480px;margin:0 auto;padding:0 8px}
+nav button{flex:1;height:72px;background:none;border:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;color:var(--muted);font-size:12px;font-weight:700;cursor:pointer}
+nav button.on{color:var(--lime)}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{height:44px;padding:0 18px;border:0;border-radius:999px;background:var(--card);color:var(--text);font-size:14px;font-weight:800;cursor:pointer}
+.chip.on{background:var(--lime);color:var(--ink)}
+.rules p{margin:0 0 10px;display:flex;gap:10px;font-size:14px;line-height:1.4}
+.rules p:last-child{margin:0}
+.rules b{font-family:'Unbounded',sans-serif;color:var(--lime)}
+.check{display:flex;align-items:center;gap:12px;min-height:44px;margin-top:6px;font-size:14px;font-weight:700}
+.check input{width:24px;height:24px;accent-color:var(--lime);margin:0;flex:none}
+textarea,input[type=text]{width:100%;background:var(--card);color:var(--text);border:1px solid var(--line);border-radius:16px;padding:14px 16px;font:inherit;font-size:15px;line-height:1.4;resize:none}
+.spacer{flex:1;min-height:20px}
+.center{margin-top:70px;display:flex;flex-direction:column;align-items:center;text-align:center;gap:16px}
+.stat{display:flex;align-items:center;gap:14px}
+.big{font-family:'Unbounded',sans-serif;font-weight:800;font-size:40px;line-height:1;color:var(--lime)}
+.avs{display:flex;padding-left:8px;margin-top:12px;align-items:center}
+.avs .av{border:2px solid var(--card);margin-left:-8px}
+.warn{background:#3A2A12;border:1px solid var(--orange);color:#FFE2B3;border-radius:16px;padding:12px 14px;font-size:13px;line-height:1.4;font-weight:700;margin-top:12px}
+.seg{display:flex;background:var(--card);border-radius:14px;padding:4px}
+.seg button{flex:1;height:40px;border:0;border-radius:10px;background:none;color:var(--muted);font-size:14px;font-weight:800;cursor:pointer}
+.seg button.on{background:var(--lime);color:var(--ink)}
+.person{display:flex;align-items:center;gap:12px;background:var(--card);border-radius:16px;padding:10px 14px}
+.person.hit{border:1px solid var(--pink);border-radius:18px;padding:12px 14px}
+.person.me{border:2px solid var(--lime)}
+.person .t{flex:1;min-width:0}
+.person .n{font-size:15px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.person .s{font-size:12px;font-weight:700;color:var(--muted);margin-top:2px}
+.person .rk{width:24px;font-family:'Unbounded',sans-serif;font-weight:800;font-size:15px;color:var(--muted)}
+.tag{background:var(--pink);color:var(--ink);padding:5px 10px;border-radius:999px;font-size:12px;font-weight:800}
+.pill{display:flex;align-items:center;gap:8px;background:var(--card);border-radius:999px;padding:6px 12px 6px 6px;font-size:14px;font-weight:700}
+.stack{display:flex;flex-direction:column;gap:8px}
+.gwrap{position:relative;border-radius:20px;overflow:hidden;aspect-ratio:390/330;touch-action:none;user-select:none;-webkit-user-select:none;background:#1F1747}
+.gwrap canvas{display:block;width:100%;height:100%}
+.govr{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;background:rgba(20,18,31,.55);text-align:center;padding:16px}
+.govr .btn{width:auto;padding:0 28px;height:48px;font-size:16px;margin-top:6px}
+.hud{display:flex;justify-content:space-between;align-items:center;padding:0 0 14px}
+.hud .v{font-family:'Unbounded',sans-serif;font-weight:800;font-size:16px}
+.chars{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.char{background:var(--card);border:2px solid transparent;border-radius:16px;padding:10px 0;display:flex;flex-direction:column;align-items:center;gap:6px;color:var(--text);cursor:pointer}
+.char.on{border-color:var(--lime)}
+.char .nm{font-size:14px;font-weight:800}
+.char .st{font-size:12px;font-weight:700;color:var(--muted);display:flex;align-items:center;gap:4px}
+.char.on .st{color:var(--lime)}
+.bar{height:10px;background:var(--line);border-radius:999px;overflow:hidden}
+.bar i{display:block;height:10px;background:var(--lime);border-radius:999px}
+.podium{display:flex;align-items:flex-end;justify-content:center;gap:10px;padding-top:20px}
+.podium .c{flex:1;display:flex;flex-direction:column;align-items:center;gap:4px;min-width:0}
+.podium .nm{font-size:14px;font-weight:800;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.podium .pt{font-size:13px;font-weight:700;color:var(--muted)}
+.podium .bl{width:100%;background:var(--line);border-radius:14px 14px 0 0;display:flex;align-items:center;justify-content:center;font-family:'Unbounded',sans-serif;font-weight:800;font-size:24px}
+.podium .c.first .bl{background:var(--lime);color:var(--ink);font-size:28px}
+.podium .c.first .pt{color:var(--gold)}
+.pills{display:flex;gap:8px;flex-wrap:wrap;margin-top:16px}
+.fil{height:40px;display:flex;align-items:center;padding:0 16px;border:0;border-radius:999px;background:var(--card);color:var(--muted);font-size:14px;font-weight:800;cursor:pointer}
+.fil.on{background:var(--text);color:var(--ink)}
+.cols{display:flex;gap:12px;margin-top:16px;align-items:flex-start}
+.cols>div{flex:1;min-width:0;display:flex;flex-direction:column;gap:12px}
+.art{background:var(--card);border-radius:18px;overflow:hidden}
+.art .im{display:block;width:100%;background:var(--line);cursor:pointer}
+.art .im img{display:block;width:100%;height:auto;object-fit:cover}
+.art .ft{display:flex;align-items:center;gap:8px;padding:10px}
+.art .ft .n{flex:1;font-size:13px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.like{display:flex;align-items:center;gap:4px;background:none;border:0;color:var(--text);font-size:13px;font-weight:700;padding:6px 2px;min-height:32px;cursor:pointer}
+.modal{position:fixed;inset:0;z-index:50;background:rgba(10,8,20,.88);display:flex;flex-direction:column;align-items:center;justify-content:center;padding:20px;gap:12px;overflow:auto}
+.modal .box{width:100%;max-width:440px;display:flex;flex-direction:column;gap:12px}
+.modal img{width:100%;max-height:60vh;object-fit:contain;border-radius:16px;background:var(--card)}
+.toast{position:fixed;left:50%;bottom:calc(90px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--text);color:var(--ink);padding:10px 16px;border-radius:999px;font-size:14px;font-weight:800;z-index:60;max-width:90%;text-align:center}
 </style>
 </head>
 <body>
-<div id="root"></div>
+<div id="app"></div>
 <script>
+"use strict";
 const tg = window.Telegram && window.Telegram.WebApp;
-const root = document.getElementById("root");
+const $app = document.getElementById('app');
+const S = { cfg: null, tab: null, app: null, joinRole: null, joinWish: 'Желаю найти друзей и хорошо провести время', joinEdit: false };
+const COLORS = ['#C6F432', '#FF7AAE', '#5EDCF0', '#FFB347', '#B9A8FF', '#7BF0B0', '#FF8F6B'];
 
-function h(tag, cls, text) {
-  const e = document.createElement(tag);
-  if (cls) e.className = cls;
-  if (text !== undefined) e.textContent = text;
-  return e;
+/* ---------- помощники ---------- */
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const initial = n => (String(n || '?').trim()[0] || '?').toUpperCase();
+const colorOf = id => COLORS[Math.abs(Number(id) || 0) % COLORS.length];
+const avatar = (id, name, size) => `<div class="av" style="width:${size}px;height:${size}px;background:${colorOf(id)};font-size:${Math.round(size * 0.43)}px">${esc(initial(name))}</div>`;
+const fmt = n => Number(n || 0).toLocaleString('ru-RU').replace(/ /g, ' ');
+function plural(n, a) { n = Math.abs(n); const m = n % 10, h = n % 100; return (m === 1 && h !== 11) ? a[0] : (m >= 2 && m <= 4 && (h < 12 || h > 14)) ? a[1] : a[2]; }
+const msgWord = n => plural(n, ['сообщение', 'сообщения', 'сообщений']);
+const $ = (sel, root) => (root || document).querySelector(sel);
+
+let toastTimer = 0;
+function toast(msg) {
+  const old = $('.toast'); if (old) old.remove();
+  const t = document.createElement('div'); t.className = 'toast'; t.textContent = msg; document.body.appendChild(t);
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => t.remove(), 2500);
 }
 
-function header(sub, title, badgeText, badgeColor) {
-  const row = h("div", "row");
-  const left = h("div");
-  left.append(h("div", "small", sub), h("h1", "", title));
-  const b = h("div", "badge", badgeText);
-  b.style.background = badgeColor;
-  row.append(left, b);
-  return row;
+async function api(path, body) {
+  let res;
+  try {
+    res = await fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(Object.assign({}, body || {}, { initData: tg ? tg.initData : '' })) });
+  } catch (e) { const er = new Error('network'); er.code = 'network'; throw er; }
+  let data = null; try { data = await res.json(); } catch (e) { }
+  if (!res.ok) { const er = new Error('http'); er.status = res.status; er.code = (data && (data.detail || data.error)) || 'error'; throw er; }
+  return data;
 }
 
-function message(title, text) {
-  root.innerHTML = "";
-  const box = h("div", "center");
-  box.append(h("h1", "", title), h("div", "note", text));
-  root.append(box);
+const ICON = {
+  roulette: '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2"/><path d="M12 3v7M12 14v7M3 12h7M14 12h7"/></svg>',
+  game: '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="7" width="18" height="11" rx="5"/><path d="M8 10.5v4M6 12.5h4"/><circle cx="16" cy="12.5" r="1"/></svg>',
+  leaders: '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 4h8v5a4 4 0 0 1-8 0V4zM8 6H5v1a3 3 0 0 0 3 3M16 6h3v1a3 3 0 0 1-3 3M12 13v4M9 20h6M10 17h4"/></svg>',
+  gallery: '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="9" cy="10" r="1.5"/><path d="M3 17l5-4 4 3 3-2 6 4"/></svg>',
+  heart: '<svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-7.5-4.6-9.5-9.2C1 8.200 3.300 5 6.500 5c2 0 3.500 1 5.500 3 2-2 3.500-3 5.500-3 3.200 0 5.500 3.200 4 6.800C19.500 16.400 12 21 12 21z" fill="FILL" stroke="STROKE" stroke-width="1.8"/></svg>',
+  lock: '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>',
+  coin: '<svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10" fill="#FFC83D"/><circle cx="12" cy="12" r="5.5" fill="none" stroke="#B8860B" stroke-width="2"/></svg>',
+  plus: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>',
+  crown: '<svg width="28" height="20" viewBox="0 0 28 20" aria-hidden="true"><path d="M2 18L0 4l7 6 7-9 7 9 7-6-2 14z" fill="#FFC83D"/></svg>'
+};
+const heart = on => ICON.heart.replace('FILL', on ? '#FF7AAE' : 'none').replace('STROKE', on ? '#FF7AAE' : '#A9A3C7');
+
+/* ---------- каркас и навигация ---------- */
+function navHtml(tab) {
+  const items = [];
+  if (S.cfg.role === 'admin') items.push(['roulette', 'Рулетка']);
+  items.push(['game', 'Игра'], ['leaders', 'Лидеры'], ['gallery', 'Галерея']);
+  return '<nav><div class="in">' + items.map(([k, t]) => `<button type="button" data-tab="${k}" class="${k === tab ? 'on' : ''}">${ICON[k]}${t}</button>`).join('') + '</div></nav>';
+}
+function mount(html, tab) {
+  stopGame();
+  $app.innerHTML = html + (tab ? navHtml(tab) : '');
+  $app.querySelectorAll('nav [data-tab]').forEach(b => b.onclick = () => show(b.dataset.tab));
+}
+function loading(tab) { mount('<div class="page"><div class="sub">Загрузка…</div></div>', tab); }
+function msgView(title, text, tab, btn) {
+  mount(`<div class="page ${tab ? '' : 'nonav'}"><div class="center"><h2>${esc(title)}</h2><div class="note" style="font-size:15px;max-width:320px">${esc(text)}</div>${btn ? `<button class="btn sm" id="retry" style="width:auto;padding:0 28px">${esc(btn)}</button>` : ''}</div></div>`, tab);
+  const r = $('#retry'); if (r) r.onclick = () => (tab ? show(tab) : start());
+}
+function noStorage(tab) {
+  const admin = S.cfg && S.cfg.role === 'admin';
+  msgView('Нужна база данных', admin
+    ? 'Подключи к проекту бесплатную базу Upstash Redis (Vercel → Storage), затем перезапусти деплой. Без неё не работают рулетка, игра, лидеры и галерея.'
+    : 'Админ ещё не подключил базу данных. Этот раздел заработает позже.', tab);
+}
+function fail(e, tab) {
+  if (e.code === 'no_storage' || e.code === 'storage_error') return noStorage(tab);
+  if (e.status === 401) return msgView('Ошибка входа', 'Закрой приложение и открой заново через бота.', tab);
+  if (e.status === 403) return msgView('Нет доступа', 'Эта страница недоступна для твоей роли.', tab);
+  msgView('Не получилось', 'Проверь интернет и попробуй ещё раз.', tab, 'Повторить');
 }
 
-function renderNewbie(cfg) {
-  root.innerHTML = "";
-  let chosen = null;
-  root.append(header("Тебя пока нет в чате", "Вступление в чат", "Новичок", "#B9A8FF"));
+function show(tab) {
+  S.tab = tab;
+  if (tab === 'roulette') return showRoulette();
+  if (tab === 'game') return showGame();
+  if (tab === 'leaders') return showLeaders();
+  if (tab === 'gallery') return showGallery();
+}
 
-  root.append(h("div", "label", "1. КТО ТЫ В ЧАТЕ"));
-  const chips = h("div", "chips");
-  const chipEls = cfg.roles.map((r) => {
-    const c = h("button", "chip", r);
-    c.type = "button";
-    c.onclick = () => {
-      chosen = r;
-      chipEls.forEach((x) => x.classList.toggle("on", x === c));
-      refresh();
-    };
-    return c;
-  });
-  chips.append(...chipEls);
-  root.append(chips);
-
-  root.append(h("div", "label", "2. ПРАВИЛА ЧАТА"));
-  const rules = h("div", "card");
-  cfg.rules.forEach((r, i) => {
-    const p = h("p");
-    p.append(h("b", "", String(i + 1)), h("span", "", r));
-    rules.append(p);
-  });
-  root.append(rules);
-
-  const check = h("label", "check");
-  const box = document.createElement("input");
-  box.type = "checkbox";
-  box.onchange = () => refresh();
-  check.append(box, h("span", "", "С правилами ознакомился(ась) и согласен(на)"));
-  root.append(check);
-
-  const wishLabel = h("label", "label", "3. ТВОИ ПОЖЕЛАНИЯ");
-  wishLabel.htmlFor = "wish";
-  root.append(wishLabel);
-  const wish = document.createElement("textarea");
-  wish.id = "wish";
-  wish.rows = 3;
-  wish.maxLength = 500;
-  wish.value = "Желаю найти друзей и хорошо провести время";
-  root.append(wish);
-
-  root.append(h("div", "spacer"));
-  const btn = h("button", "btn", "Отправить заявку");
-  btn.type = "button";
-  btn.disabled = true;
-  root.append(btn);
-
-  function refresh() {
-    btn.disabled = !(chosen && box.checked);
+/* ---------- ВХОД ---------- */
+async function start() {
+  if (!tg || !tg.initData) { return msgView('Открой через Telegram', 'Это приложение работает только внутри Telegram: нажми кнопку у бота.'); }
+  try { tg.ready(); tg.expand(); tg.setHeaderColor('#14121F'); tg.setBackgroundColor('#14121F'); if (tg.disableVerticalSwipes) tg.disableVerticalSwipes(); } catch (e) { }
+  mount('<div class="page nonav"><div class="sub">Загрузка…</div></div>');
+  try { S.cfg = await api('/api/me'); } catch (e) {
+    if (e.status === 401) return msgView('Ошибка входа', 'Закрой приложение и открой заново через бота.');
+    return msgView('Нет связи', 'Не получилось связаться с сервером.', null, 'Повторить');
   }
+  if (S.cfg.role === 'newbie') {
+    S.app = S.cfg.application;
+    return S.app ? sentView() : joinView();
+  }
+  show(S.cfg.role === 'admin' ? 'roulette' : 'game');
+}
 
+/* ---------- ВСТУПЛЕНИЕ: анкета ---------- */
+function joinView() {
+  const c = S.cfg;
+  if (S.joinEdit && S.app) { S.joinRole = S.app.role; S.joinWish = S.app.wish; }
+  mount(`<div class="page nonav">
+    <div class="row"><div><div class="sub">Тебя пока нет в чате</div><h1>Вступление в чат</h1></div><div class="badge" style="background:var(--lav)">Новичок</div></div>
+    <span class="lbl">1. Кто ты в чате</span>
+    <div class="chips">${c.roles.map((r, i) => `<button type="button" class="chip ${r === S.joinRole ? 'on' : ''}" data-i="${i}">${esc(r)}</button>`).join('')}</div>
+    <span class="lbl">2. Правила чата</span>
+    <div class="card rules">${c.rules.map((r, i) => `<p><b>${i + 1}</b><span>${esc(r)}</span></p>`).join('')}</div>
+    <label class="check"><input type="checkbox" id="agree"><span>С правилами ознакомился(ась) и согласен(на)</span></label>
+    <label class="lbl" for="wish">3. Твои пожелания</label>
+    <textarea id="wish" rows="3" maxlength="500">${esc(S.joinWish)}</textarea>
+    <div class="spacer"></div>
+    <button type="button" class="btn off" id="send">${S.joinEdit ? 'Сохранить анкету' : 'Отправить заявку'}</button>
+    <div class="note" style="text-align:center;margin-top:10px">Заявку рассмотрит админ чата.</div>
+  </div>`);
+  const btn = $('#send'), agree = $('#agree'), wish = $('#wish');
+  const refresh = () => btn.classList.toggle('off', !(S.joinRole && agree.checked));
+  $app.querySelectorAll('.chip').forEach(ch => ch.onclick = () => {
+    S.joinRole = c.roles[+ch.dataset.i];
+    $app.querySelectorAll('.chip').forEach(x => x.classList.toggle('on', x === ch)); refresh();
+  });
+  agree.onchange = refresh; wish.oninput = () => S.joinWish = wish.value; refresh();
   btn.onclick = async () => {
-    btn.disabled = true;
-    btn.textContent = "Отправляю...";
-    const res = await fetch("/api/apply", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ initData: tg.initData, role: chosen, wish: wish.value }),
-    });
-    if (res.ok) {
-      message("Заявка отправлена", "Админ посмотрит анкету и ответит. После одобрения бот пришлёт ссылку-приглашение в личные сообщения.");
-    } else if (res.status === 429) {
-      btn.textContent = "Подожди минуту и повтори";
-      setTimeout(() => { btn.textContent = "Отправить заявку"; refresh(); }, 3000);
-    } else {
-      btn.textContent = "Ошибка, попробуй ещё раз";
-      setTimeout(() => { btn.textContent = "Отправить заявку"; refresh(); }, 3000);
+    if (btn.classList.contains('off') || btn.dataset.busy) return;
+    btn.dataset.busy = 1; const label = btn.textContent; btn.textContent = 'Отправляю…';
+    try {
+      await api('/api/apply', { role: S.joinRole, wish: wish.value });
+      S.app = { role: S.joinRole, wish: wish.value }; S.joinEdit = false; sentView();
+    } catch (e) {
+      toast(e.code === 'too_fast' ? 'Подожди минуту и повтори' : e.code === 'already_in' ? 'Ты уже в чате: открой приложение заново' : 'Не получилось отправить');
+      delete btn.dataset.busy; btn.textContent = label;
     }
   };
 }
 
-function renderMember(cfg) {
-  root.innerHTML = "";
-  root.append(header("Ты в чате", "Привет, " + cfg.name, "Участник", "#7BF0B0"));
-  const box = h("div", "center");
-  box.append(h("div", "note", "Здесь появятся игра, таблица лидеров и галерея артов."));
-  root.append(box);
+function sentView() {
+  const a = S.app || {};
+  mount(`<div class="page nonav">
+    <div class="center">
+      <svg width="96" height="96" viewBox="0 0 96 96" role="img" aria-label="Заявка отправлена"><circle cx="48" cy="48" r="44" fill="#C6F432"/><path d="M30 49l12 12 24-26" fill="none" stroke="#14121F" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      <h2 style="font-size:24px">Заявка отправлена</h2>
+      <div class="note" style="font-size:15px;line-height:1.5;max-width:300px">Админ посмотрит анкету и ответит. После одобрения бот пришлёт ссылку-приглашение в личные сообщения.</div>
+    </div>
+    <div class="card stack mt" style="gap:12px;margin-top:32px">
+      <div class="row"><div class="sub">Статус</div><div class="badge" style="background:var(--orange);font-size:13px">Ждёт решения</div></div>
+      <div class="row"><div class="sub">Роль</div><div style="font-size:15px;font-weight:800">${esc(a.role)}</div></div>
+      <div><div class="sub">Пожелания</div><div style="font-size:15px;font-weight:700;margin-top:4px;line-height:1.4">${esc(a.wish)}</div></div>
+    </div>
+    <div class="spacer"></div>
+    <button type="button" class="btn out" id="edit" style="height:52px;border-radius:16px;font-size:16px">Изменить анкету</button>
+    <div class="note" style="text-align:center;margin-top:10px">Если бот ещё не запущен, нажми «Старт» в личке с ботом, иначе он не сможет прислать ссылку.</div>
+  </div>`);
+  $('#edit').onclick = () => { S.joinEdit = true; joinView(); };
 }
 
-function renderAdmin(cfg) {
-  root.innerHTML = "";
-  root.append(header("Ты админ чата", "Привет, " + cfg.name, "Админ", "#C6F432"));
-  const box = h("div", "center");
-  box.append(h("div", "note", "Здесь появятся рулетка чистки и список заявок. Новые заявки пока приходят в админский чат."));
-  root.append(box);
+/* ---------- РУЛЕТКА (админ) ---------- */
+const R = { cands: [], pending: null, days: 7, threshold: 100, dice: 0, busy: false, rot: 0 };
+const PIPS = { 1: [4], 2: [0, 8], 3: [0, 4, 8], 4: [0, 2, 6, 8], 5: [0, 2, 4, 6, 8], 6: [0, 2, 3, 5, 6, 8] };
+function diceSvg(n, size) {
+  const pos = [19, 32, 45];
+  const pips = n ? (PIPS[n] || []).map(i => `<circle cx="${pos[i % 3]}" cy="${pos[Math.floor(i / 3)]}" r="5.5" fill="#14121F"/>`).join('')
+    : '<text x="32" y="45" text-anchor="middle" font-size="38" font-weight="800" fill="#14121F">?</text>';
+  return `<svg width="${size}" height="${size}" viewBox="0 0 64 64" role="img" aria-label="Кубик ${n || ''}"><rect x="2" y="2" width="60" height="60" rx="14" fill="#F4F1FF"/>${pips}</svg>`;
 }
-
-async function load() {
-  if (!tg || !tg.initData) {
-    message("Открой через Telegram", "Это приложение работает только внутри Telegram: нажми кнопку у бота.");
-    return;
+function wheelSvg(cands) {
+  const N = cands.length, cx = 110, cy = 132, r = 100, pal = ['#C6F432', '#FF7AAE', '#5EDCF0', '#FFB347', '#B9A8FF', '#7BF0B0', '#FF8F6B'];
+  let body = '';
+  if (N === 1) body = `<circle cx="${cx}" cy="${cy}" r="${r}" fill="${pal[0]}" stroke="#14121F" stroke-width="3"/>`;
+  for (let i = 0; N > 1 && i < N; i++) {
+    const a0 = i * 2 * Math.PI / N - Math.PI / 2, a1 = (i + 1) * 2 * Math.PI / N - Math.PI / 2;
+    const x0 = cx + r * Math.cos(a0), y0 = cy + r * Math.sin(a0), x1 = cx + r * Math.cos(a1), y1 = cy + r * Math.sin(a1);
+    body += `<path d="M${cx} ${cy} L${x0.toFixed(2)} ${y0.toFixed(2)} A${r} ${r} 0 ${N === 2 ? 1 : 0} 1 ${x1.toFixed(2)} ${y1.toFixed(2)} Z" fill="${pal[i % pal.length]}" stroke="#14121F" stroke-width="3"/>`;
   }
-  tg.ready();
-  tg.expand();
-  let res;
+  let labels = '';
+  if (N <= 24) for (let i = 0; i < N; i++) {
+    const am = (i + 0.5) * 2 * Math.PI / N - Math.PI / 2, lx = cx + r * 0.68 * Math.cos(am), ly = cy + r * 0.68 * Math.sin(am);
+    labels += `<text x="${lx.toFixed(1)}" y="${ly.toFixed(1)}" text-anchor="middle" dominant-baseline="middle" font-size="${N > 14 ? 11 : 16}" font-weight="800" fill="#14121F">${esc(initial(cands[i].name))}</text>`;
+  }
+  return `<svg width="206" height="222" viewBox="0 0 220 240" role="img" aria-label="Колесо рулетки"><polygon points="98,2 122,2 110,30" fill="#F4F1FF"/><circle cx="${cx}" cy="${cy}" r="108" fill="#2E2A4A"/><g id="wheelRot" transform="rotate(${R.rot} ${cx} ${cy})">${body}${labels}</g><circle cx="${cx}" cy="${cy}" r="24" fill="#14121F" stroke="#C6F432" stroke-width="3"/><circle cx="${cx}" cy="${cy}" r="6" fill="#C6F432"/></svg>`;
+}
+
+async function showRoulette() {
+  loading('roulette');
   try {
-    res = await fetch("/api/me", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ initData: tg.initData }),
-    });
-  } catch (e) {
-    message("Нет связи", "Не получилось связаться с сервером. Попробуй позже.");
-    return;
-  }
-  if (!res.ok) {
-    message("Ошибка входа", "Закрой приложение и открой заново через бота.");
-    return;
-  }
-  const cfg = await res.json();
-  if (cfg.role === "admin") renderAdmin(cfg);
-  else if (cfg.role === "member") renderMember(cfg);
-  else renderNewbie(cfg);
+    const d = await api('/api/roulette/status');
+    R.cands = d.candidates; R.days = d.days; R.threshold = d.threshold; R.pending = d.pending; R.rot = 0;
+    R.dice = d.pending ? d.pending.dice : 0;
+    if (d.pending) R.cands = d.pending.candidates;
+    if (d.pending && d.pending.stage >= 2) return resultView(d.pending);
+    rouView();
+  } catch (e) { fail(e, 'roulette'); }
 }
 
-load();
+function rouView() {
+  const n = R.cands.length, st = R.pending ? 1 : 0;
+  const avs = R.cands.slice(0, 7).map(c => avatar(c.id, c.name, 28)).join('') + (n > 7 ? `<div class="av" style="width:28px;height:28px;background:var(--line);color:var(--text);font-size:11px">+${n - 7}</div>` : '');
+  mount(`<div class="page">
+    <div class="row"><div><div class="sub">Последние 7 дней · порог ${R.threshold}</div><h1>Рулетка чистки</h1></div><div class="badge" style="background:var(--lime)">Админ</div></div>
+    ${R.days < 7 ? `<div class="warn">Бот считает сообщения только ${R.days} ${plural(R.days, ['день', 'дня', 'дней'])}. Данные неполные: часть участников может попасть в зону риска зря. Лучше подождать до 7 дней.</div>` : ''}
+    <div class="card mt2 stack" style="gap:0">
+      <div class="stat"><div class="big">${n}</div><div><div style="font-size:16px;font-weight:800">${plural(n, ['участник', 'участника', 'участников'])} в зоне риска</div><div class="note" style="margin-top:2px">меньше ${R.threshold} сообщений за 7 дней</div></div></div>
+      ${n ? `<div class="avs">${avs}</div>` : ''}
+    </div>
+    ${n === 0 ? `<div class="card mt2 note" style="font-size:14px">Все выполнили норму, чистка не нужна. Участники, которые ни разу не писали и не открывали приложение, боту не видны.</div>` : `
+    <div class="card mt2 stack">
+      <div class="stat"><div id="diceBox">${diceSvg(R.dice, 64)}</div><div><div class="lbl" style="margin:0">Кубик решает</div><div style="font-family:'Unbounded',sans-serif;font-weight:800;font-size:20px;margin-top:2px" id="diceTxt">${st ? 'Выпало ' + R.dice : 'Брось кубик'}</div><div class="note" style="font-size:14px;margin-top:2px" id="diceSub">${st ? 'вылетят ' + R.pending.k + ' из ' + n : 'сколько вылетит, решит кубик'}</div></div></div>
+      <button type="button" class="btn out ${st ? 'off' : ''}" id="dice">Бросить кубик</button>
+    </div>
+    <div style="display:flex;justify-content:center;margin-top:8px" id="wheelBox">${wheelSvg(R.cands)}</div>
+    <button type="button" class="btn mt2 ${st ? '' : 'off'}" id="spin">Крутить рулетку</button>
+    <div class="note" style="text-align:center;margin-top:8px">Результат решает сервер. После подтверждения бот напишет в чат.</div>`}
+  </div>`, 'roulette');
+  if (n) { $('#dice').onclick = rouDice; $('#spin').onclick = rouSpin; }
+}
+
+async function rouDice() {
+  if (R.busy || R.pending) return; R.busy = true;
+  const box = $('#diceBox'); const timer = setInterval(() => box.innerHTML = diceSvg(1 + Math.floor(Math.random() * 6), 64), 90);
+  try {
+    const [d] = await Promise.all([api('/api/roulette/dice'), new Promise(r => setTimeout(r, 900))]);
+    clearInterval(timer); R.pending = d; R.dice = d.dice; R.cands = d.candidates; R.busy = false;
+    if (d.stage >= 2) return resultView(d);
+    rouView();
+  } catch (e) {
+    clearInterval(timer); R.busy = false;
+    toast(e.code === 'nobody' ? 'Некого исключать' : 'Не получилось бросить кубик'); rouView();
+  }
+}
+
+async function rouSpin() {
+  if (R.busy || !R.pending) return; R.busy = true;
+  let d;
+  try { d = await api('/api/roulette/spin'); } catch (e) { R.busy = false; return toast('Не получилось крутить рулетку'); }
+  const idx = Math.max(0, R.cands.findIndex(c => c.id === d.victims[0].id)), N = R.cands.length, slice = 360 / N;
+  const target = 360 * 5 + (360 - (idx + 0.5) * slice) + (Math.random() - 0.5) * slice * 0.6;
+  const g = $('#wheelRot'), t0 = performance.now(), dur = 4200;
+  (function step(now) {
+    const p = Math.min(1, (now - t0) / dur), ease = 1 - Math.pow(1 - p, 3);
+    g.setAttribute('transform', `rotate(${(target * ease).toFixed(2)} 110 132)`);
+    if (p < 1) requestAnimationFrame(step); else setTimeout(() => { R.busy = false; resultView(d); }, 500);
+  })(t0);
+}
+
+function resultView(d) {
+  const total = d.candidates.length;
+  mount(`<div class="page nonav">
+    <div class="sub">Выпало ${d.dice}, вылетают ${d.victims.length} из ${total}</div><h1>Рулетка остановилась</h1>
+    <div class="stack mt"><div class="lbl" style="color:var(--pink);margin:0">Вылетают · ${d.victims.length}</div>
+      ${d.victims.map(v => `<div class="person hit">${avatar(v.id, v.name, 44)}<div class="t"><div class="n" style="font-size:16px">${esc(v.name)}</div><div class="s" style="font-size:13px">${v.count} ${msgWord(v.count)} за неделю</div></div><div class="tag">вылетает</div></div>`).join('')}
+    </div>
+    ${d.safe.length ? `<div class="stack mt"><div class="lbl" style="color:var(--mint);margin:0">Остаются · ${d.safe.length}</div>
+      <div style="display:flex;flex-wrap:wrap;gap:8px">${d.safe.map(s => `<div class="pill">${avatar(s.id, s.name, 28)}<span>${esc(s.name)} · ${s.count}</span></div>`).join('')}</div>
+      <div class="note">Рулетка случайная: число сообщений на выбор не влияет, повезло и тем, кто почти не писал.</div></div>` : ''}
+    <div class="card note mt2">Бот исключит выбранных из чата. Вернуться можно по заявке через бота.</div>
+    <div class="spacer"></div>
+    <div class="stack" style="gap:4px;margin-top:12px"><button type="button" class="btn pink" id="ok">Исключить ${d.victims.length} ${plural(d.victims.length, ['участника', 'участников', 'участников'])}</button><button type="button" class="btn ghost" id="no">Отмена</button></div>
+  </div>`);
+  $('#no').onclick = async () => { try { await api('/api/roulette/cancel'); } catch (e) { } R.pending = null; showRoulette(); };
+  $('#ok').onclick = async () => {
+    const b = $('#ok'); if (b.dataset.busy) return; b.dataset.busy = 1; b.textContent = 'Исключаю…';
+    try { doneView(await api('/api/roulette/confirm')); } catch (e) { toast('Не получилось: ' + (e.code || 'ошибка')); delete b.dataset.busy; b.textContent = 'Повторить'; }
+  };
+}
+
+function doneView(r) {
+  R.pending = null;
+  mount(`<div class="page nonav"><div class="center" style="margin-top:50px">
+    <svg width="80" height="80" viewBox="0 0 96 96" aria-hidden="true"><circle cx="48" cy="48" r="44" fill="#C6F432"/><path d="M30 49l12 12 24-26" fill="none" stroke="#14121F" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    <h2>Готово</h2>
+    <div class="note" style="font-size:15px">Исключено: ${r.kicked.length}${r.kicked.length ? ' · ' + r.kicked.map(k => esc(k.name)).join(', ') : ''}</div>
+    ${r.failed.length ? `<div class="warn" style="text-align:left">Не получилось исключить: ${r.failed.map(k => esc(k.name)).join(', ')}. Проверь, что у бота есть право «Блокировать пользователей».</div>` : ''}
+    <button type="button" class="btn sm" id="back" style="width:auto;padding:0 28px;margin-top:8px">Вернуться</button></div></div>`);
+  $('#back').onclick = () => showRoulette();
+}
+
+/* ---------- ИГРА ---------- */
+const GW = 390, GH = 330, GROUND = 270, PX = 70, PW = 40, PH = 48;
+const G = { player: null, run: null, raf: 0, last: 0, running: false, cv: null, ctx: null, scale: 1, hud: {} };
+const CHAR_NAMES = { cat: 'Кот', robot: 'Робот', fox: 'Лис' };
+
+function rr(c, x, y, w, h, r) { r = Math.min(r, w / 2, h / 2); c.beginPath(); c.moveTo(x + r, y); c.arcTo(x + w, y, x + w, y + h, r); c.arcTo(x + w, y + h, x, y + h, r); c.arcTo(x, y + h, x, y, r); c.arcTo(x, y, x + w, y, r); c.closePath(); }
+function drawChar(c, id, x, y, t, air) {
+  const leg = air ? 0 : Math.sin(t * 18) * 3, bob = air ? 0 : Math.abs(Math.sin(t * 18)) * -1.5;
+  c.save(); c.translate(x, y + bob);
+  if (id === 'robot') {
+    c.fillStyle = '#5EDCF0'; c.strokeStyle = '#5EDCF0'; c.lineWidth = 3; c.lineCap = 'round';
+    c.beginPath(); c.moveTo(20, 0); c.lineTo(20, 6); c.stroke(); c.beginPath(); c.arc(20, 2, 3, 0, 7); c.fill();
+    rr(c, 2, 6, 36, 34, 9); c.fill();
+    c.fillStyle = '#14121F'; rr(c, 9, 16, 8, 8, 2); c.fill(); rr(c, 23, 16, 8, 8, 2); c.fill(); rr(c, 12, 29, 16, 4, 2); c.fill();
+    c.fillStyle = '#5EDCF0'; rr(c, 6, 38 + leg, 9, 10 - leg, 4); c.fill(); rr(c, 25, 38 - leg, 9, 10 + leg, 4); c.fill();
+  } else {
+    const col = id === 'fox' ? '#FFB347' : '#C6F432';
+    c.fillStyle = col;
+    c.beginPath(); c.moveTo(4, 8); c.lineTo(8, -6); c.lineTo(18, 2); c.fill();
+    c.beginPath(); c.moveTo(36, 8); c.lineTo(32, -6); c.lineTo(22, 2); c.fill();
+    rr(c, 0, 0, 40, 38, id === 'fox' ? 14 : 12); c.fill();
+    c.fillStyle = '#14121F'; c.beginPath(); c.arc(14, 16, 3.5, 0, 7); c.fill(); c.beginPath(); c.arc(27, 16, 3.5, 0, 7); c.fill();
+    if (id === 'fox') { c.beginPath(); c.arc(20, 26, 3, 0, 7); c.fill(); }
+    else { c.strokeStyle = '#14121F'; c.lineWidth = 2.5; c.lineCap = 'round'; c.beginPath(); c.moveTo(16, 25); c.quadraticCurveTo(20, 29, 24, 25); c.stroke(); }
+    c.fillStyle = col; rr(c, 6, 36 + leg, 9, 12 - leg, 4); c.fill(); rr(c, 25, 36 - leg, 9, 12 + leg, 4); c.fill();
+  }
+  c.restore();
+}
+const CITY = [[0, 50, 80], [60, 60, 110], [130, 45, 65], [190, 70, 120], [270, 50, 80], [330, 60, 100], [400, 45, 70], [460, 60, 115]];
+
+function newRun() { return { t: 0, dist: 0, speed: 300, py: GROUND - PH, vy: 0, air: false, obs: [], coins: [], nextObs: 450, got: 0, over: false, spin: 0 }; }
+function jumpV() { return 760 * (1 + 0.05 * (G.player ? G.player.jump : 0)); }
+
+function spawnObstacle(run) {
+  const w = 26 + Math.random() * 16, h = 28 + Math.random() * 32, x = GW + 40, tall = h > 50;
+  run.obs.push({ x, w, h, c: tall ? '#FF8F6B' : '#FF7AAE' });
+  const mid = x + w / 2, top = GROUND - h;
+  [0, 14, 22, 14, 0].forEach((a, i) => run.coins.push({ x: mid + (i - 2) * 26, y: top - 26 - a, got: false }));
+  const gap = run.speed * 0.75 + 130 + Math.random() * 170;
+  if (Math.random() < 0.4) for (let i = 0; i < 3; i++) run.coins.push({ x: x + w + gap * 0.5 + i * 26, y: GROUND - 22, got: false });
+  run.nextObs = gap + w;
+}
+
+function update(run, dt) {
+  run.t += dt; run.speed = Math.min(620, 300 + run.t * 7);
+  const dx = run.speed * dt; run.dist += dx; run.spin += dt;
+  run.vy += 2200 * dt; run.py += run.vy * dt;
+  if (run.py >= GROUND - PH) { run.py = GROUND - PH; run.vy = 0; run.air = false; } else run.air = true;
+  run.nextObs -= dx; if (run.nextObs <= 0) spawnObstacle(run);
+  run.obs.forEach(o => o.x -= dx); run.coins.forEach(c => c.x -= dx);
+  run.obs = run.obs.filter(o => o.x + o.w > -20); run.coins = run.coins.filter(c => c.x > -20 && !c.got);
+  const px0 = PX + 7, px1 = PX + PW - 5, py0 = run.py + 6, py1 = run.py + PH - 2;
+  for (const o of run.obs) if (px1 > o.x + 3 && px0 < o.x + o.w - 3 && py1 > GROUND - o.h + 3) run.over = true;
+  for (const c of run.coins) {
+    const nx = Math.max(px0, Math.min(c.x, px1)), ny = Math.max(py0, Math.min(c.y, py1));
+    if ((c.x - nx) ** 2 + (c.y - ny) ** 2 < 144) { c.got = true; run.got++; }
+  }
+}
+
+function draw(run) {
+  const c = G.ctx; c.setTransform(G.scale, 0, 0, G.scale, 0, 0);
+  const sky = c.createLinearGradient(0, 0, 0, GROUND); sky.addColorStop(0, '#1F1747'); sky.addColorStop(1, '#7A3C9E');
+  c.fillStyle = sky; c.fillRect(0, 0, GW, GH);
+  c.globalAlpha = .9; c.fillStyle = '#FFB347'; c.beginPath(); c.arc(300, 100, 44, 0, 7); c.fill(); c.globalAlpha = 1;
+  const off = (run.dist * 0.25) % 520; c.fillStyle = '#2A2150';
+  for (let k = -1; k < 2; k++) CITY.forEach(([bx, bw, bh]) => c.fillRect(bx + k * 520 - off, GROUND - bh, bw, bh));
+  c.fillStyle = '#14121F'; c.fillRect(0, GROUND, GW, GH - GROUND); c.fillStyle = '#C6F432'; c.fillRect(0, GROUND, GW, 4);
+  c.fillStyle = '#2E2A4A'; const go = run.dist % 120;
+  for (let k = -1; k < 5; k++) { c.fillRect(k * 120 - go + 20, GROUND + 22, 40, 4); c.fillRect(k * 120 - go + 80, GROUND + 40, 60, 4); }
+  run.obs.forEach(o => { c.fillStyle = o.c; rr(c, o.x, GROUND - o.h, o.w, o.h, 6); c.fill(); });
+  run.coins.forEach(k => {
+    const sx = Math.abs(Math.cos(run.spin * 5 + k.x * 0.05)) * 0.7 + 0.3;
+    c.save(); c.translate(k.x, k.y); c.scale(sx, 1); c.fillStyle = '#FFC83D'; c.strokeStyle = '#E0A200'; c.lineWidth = 2;
+    c.beginPath(); c.arc(0, 0, 10, 0, 7); c.fill(); c.stroke(); c.restore();
+  });
+  const air = Math.max(0, GROUND - PH - run.py);
+  c.fillStyle = 'rgba(0,0,0,.35)'; c.beginPath(); c.ellipse(PX + PW / 2, GROUND + 6, 18 - air / 12, 4, 0, 0, 7); c.fill();
+  drawChar(c, G.player ? G.player.char : 'cat', PX, run.py, run.t, run.air);
+  if (G.hud.coins) {
+    const m = Math.floor(run.dist / 10), w = (G.player ? G.player.coins : 0) + run.got;
+    if (G.hud.m !== m) { G.hud.m = m; G.hud.dist.textContent = fmt(m) + ' м'; }
+    if (G.hud.w !== w) { G.hud.w = w; G.hud.coins.textContent = fmt(w); }
+  }
+}
+
+function setupCanvas() {
+  const cv = $('#cv'); if (!cv) return; G.cv = cv; G.ctx = cv.getContext('2d');
+  const r = cv.getBoundingClientRect(), dpr = Math.min(window.devicePixelRatio || 1, 2);
+  cv.width = Math.round(r.width * dpr); cv.height = Math.round(r.height * dpr); G.scale = cv.width / GW;
+  draw(newRun());
+}
+function stopGame() { cancelAnimationFrame(G.raf); G.running = false; }
+function jump() { const r = G.run; if (G.running && r && !r.air) { r.vy = -jumpV(); r.air = true; } }
+function tick(now) {
+  const dt = Math.min(0.033, (now - G.last) / 1000); G.last = now;
+  update(G.run, dt); draw(G.run);
+  if (G.run.over) return gameOver();
+  G.raf = requestAnimationFrame(tick);
+}
+function gameStart() {
+  $('#govr').style.display = 'none'; G.run = newRun(); G.running = true; G.hud.m = G.hud.w = -1; G.last = performance.now(); G.raf = requestAnimationFrame(tick);
+}
+async function gameOver() {
+  G.running = false; const run = G.run, dist = Math.floor(run.dist / 10), coins = run.got, ov = $('#govr');
+  const score = dist + coins * 10;
+  ov.style.display = 'flex';
+  ov.innerHTML = `<h2>Бам!</h2><div style="font-size:15px;font-weight:700">${fmt(dist)} м · ${coins} монет · ${fmt(score)} очков</div><div class="note" id="saveinfo">Сохраняю…</div><button type="button" class="btn" id="again">Ещё раз</button>`;
+  $('#again').onclick = gameStart;
+  if (run.t < 1 || dist < 1) { $('#saveinfo').textContent = ''; return; }
+  try {
+    const r = await api('/api/game/run', { distance: dist, coins, duration: Math.round(run.t * 100) / 100 });
+    G.player = r.state; const si = $('#saveinfo'); if (si) si.textContent = r.record ? 'Новый рекорд!' : 'Сохранено';
+    if (S.tab === 'game') { renderPanel(); updateHud(); }
+  } catch (e) { const si = $('#saveinfo'); if (si) si.textContent = 'Не удалось сохранить результат'; }
+}
+function updateHud() {
+  if (!G.hud.coins) return; G.hud.coins.textContent = fmt(G.player.coins); G.hud.rec.textContent = fmt(G.player.best) + ' м';
+}
+
+async function showGame() {
+  loading('game');
+  try { G.player = await api('/api/game/state'); } catch (e) { return fail(e, 'game'); }
+  mount(`<div class="page">
+    <div class="hud"><div style="display:flex;align-items:center;gap:8px">${ICON.coin}<div class="v" id="hc">${fmt(G.player.coins)}</div></div>
+      <div style="text-align:center"><div class="sub" style="font-size:12px">Дистанция</div><div class="v" id="hd">0 м</div></div>
+      <div style="text-align:right"><div class="sub" style="font-size:12px">Рекорд</div><div class="v" id="hr" style="color:var(--lime)">${fmt(G.player.best)} м</div></div></div>
+    <div class="gwrap" id="gw"><canvas id="cv"></canvas><div class="govr" id="govr"><h2>Раннер</h2><div class="note">Тапай по экрану, чтобы прыгать. Собирай монеты.</div><button type="button" class="btn" id="play">Играть</button></div></div>
+    <div id="panel"></div></div>`, 'game');
+  G.hud = { coins: $('#hc'), dist: $('#hd'), rec: $('#hr') };
+  setupCanvas(); $('#play').onclick = e => { e.stopPropagation(); gameStart(); };
+  $('#gw').addEventListener('pointerdown', e => { if (e.target.closest('button')) return; e.preventDefault(); jump(); });
+  renderPanel();
+}
+document.addEventListener('keydown', e => { if ((e.code === 'Space' || e.code === 'ArrowUp') && G.running) { e.preventDefault(); jump(); } });
+
+function charIcon(id, size) {
+  if (id === 'robot') return `<svg width="${size}" height="${size}" viewBox="0 0 48 48" aria-hidden="true"><line x1="24" y1="2" x2="24" y2="9" stroke="#5EDCF0" stroke-width="3" stroke-linecap="round"/><circle cx="24" cy="4" r="3" fill="#5EDCF0"/><rect x="6" y="9" width="36" height="34" rx="9" fill="#5EDCF0"/><rect x="13" y="19" width="8" height="8" rx="2" fill="#14121F"/><rect x="27" y="19" width="8" height="8" rx="2" fill="#14121F"/><rect x="16" y="32" width="16" height="4" rx="2" fill="#14121F"/></svg>`;
+  const col = id === 'fox' ? '#FFB347' : '#C6F432';
+  return `<svg width="${size}" height="${size}" viewBox="0 0 48 48" aria-hidden="true"><polygon points="8,14 12,2 22,10" fill="${col}"/><polygon points="40,14 36,2 26,10" fill="${col}"/><rect x="4" y="8" width="40" height="36" rx="${id === 'fox' ? 14 : 12}" fill="${col}"/><circle cx="18" cy="24" r="3.5" fill="#14121F"/><circle cx="31" cy="24" r="3.5" fill="#14121F"/>${id === 'fox' ? '<circle cx="24" cy="32" r="3" fill="#14121F"/>' : '<path d="M20 33q4 4 8 0" fill="none" stroke="#14121F" stroke-width="2.5" stroke-linecap="round"/>'}</svg>`;
+}
+function renderPanel() {
+  const p = G.player, el = $('#panel'); if (!el) return;
+  const cost = p.jump_cost, maxed = cost == null;
+  el.innerHTML = `<div class="lbl" style="margin-bottom:12px">Твой персонаж</div>
+    <div class="chars">${p.chars.map(c => { const own = p.owned.includes(c.id), sel = p.char === c.id;
+      return `<button type="button" class="char ${sel ? 'on' : ''}" data-id="${c.id}">${charIcon(c.id, 44)}<div class="nm">${CHAR_NAMES[c.id]}</div><div class="st">${sel ? 'Выбран' : own ? 'Открыт' : ICON.lock + c.price + ' монет'}</div></button>`; }).join('')}</div>
+    <div class="row" style="margin-top:16px;align-items:baseline"><h2 style="font-size:16px">Уровень ${p.level}</h2><div class="sub">${p.progress} / 100 монет до уровня ${p.level + 1}</div></div>
+    <div class="bar" style="margin-top:8px"><i style="width:${p.progress}%"></i></div>
+    <button type="button" class="btn mt2 ${maxed || p.coins < cost ? 'off' : ''}" id="up" style="height:52px;border-radius:16px;font-size:16px">${maxed ? 'Прыжок прокачан до максимума' : `Прокачать прыжок ${p.jump}/${p.jump_max} · ${cost} монет`}</button>`;
+  el.querySelectorAll('.char').forEach(b => b.onclick = () => charAction(b.dataset.id));
+  $('#up').onclick = () => { if (maxed) return toast('Максимум'); if (p.coins < cost) return toast('Не хватает монет'); act({ type: 'upgrade_jump' }); };
+}
+async function charAction(id) {
+  const p = G.player;
+  if (p.owned.includes(id)) { if (p.char !== id) act({ type: 'select_char', id }); return; }
+  const price = p.chars.find(c => c.id === id).price;
+  if (p.coins < price) return toast(`Нужно ${price} монет`);
+  act({ type: 'buy_char', id });
+}
+async function act(body) {
+  try { G.player = await api('/api/game/action', body); renderPanel(); updateHud(); } catch (e) { toast(e.code === 'no_coins' ? 'Не хватает монет' : 'Не получилось'); }
+}
+
+/* ---------- ЛИДЕРЫ ---------- */
+async function showLeaders(period) {
+  period = period || 'week'; loading('leaders');
+  let d; try { d = await api('/api/leaders', { period }); } catch (e) { return fail(e, 'leaders'); }
+  const top = d.top, me = d.me;
+  const slot = (p, cls, h, n) => p ? `<div class="c ${cls}">${cls === 'first' ? ICON.crown : ''}${avatar(p.id, p.name, cls === 'first' ? 68 : 52)}<div class="nm">${esc(p.name)}</div><div class="pt">${fmt(p.score)}</div><div class="bl" style="height:${h}px">${n}</div></div>` : '<div class="c"></div>';
+  const inTop = top.some(t => t.id === me.id);
+  mount(`<div class="page">
+    <div class="sub">Очки за игру-раннер</div><h1>Лидеры</h1>
+    <div class="seg mt2" style="margin-top:16px"><button type="button" data-p="week" class="${period === 'week' ? 'on' : ''}">Неделя</button><button type="button" data-p="all" class="${period === 'all' ? 'on' : ''}">Всё время</button></div>
+    ${top.length ? `<div class="podium">${slot(top[1], '', 64, 2)}${slot(top[0], 'first', 96, 1)}${slot(top[2], '', 44, 3)}</div>` : '<div class="card note mt" style="font-size:14px;text-align:center">Пока никто не сыграл. Открой «Игру» и стань первым.</div>'}
+    <div class="stack" style="margin-top:12px">${top.slice(3).map((p, i) => `<div class="person ${p.id === me.id ? 'me' : ''}"><div class="rk">${i + 4}</div>${avatar(p.id, p.name, 36)}<div class="t"><div class="n">${esc(p.name)}</div><div class="s">уровень ${p.level}</div></div><div style="font-size:15px;font-weight:800">${fmt(p.score)}</div></div>`).join('')}</div>
+    ${!inTop ? `<div class="person me" style="margin-top:12px"><div class="rk" style="color:var(--lime)">${me.rank || '–'}</div>${avatar(me.id, me.name, 36)}<div class="t"><div class="n">Ты</div><div class="s">уровень ${me.level}</div></div><div style="font-size:15px;font-weight:800;color:var(--lime)">${fmt(me.score)}</div></div>` : ''}
+  </div>`, 'leaders');
+  $app.querySelectorAll('.seg [data-p]').forEach(b => b.onclick = () => showLeaders(b.dataset.p));
+}
+
+/* ---------- ГАЛЕРЕЯ ---------- */
+const GL = { sort: 'new', items: [], more: false, next: 0, busy: false };
+async function showGallery(sort) {
+  GL.sort = sort || GL.sort; loading('gallery');
+  try { const d = await api('/api/gallery/list', { sort: GL.sort, offset: 0 }); GL.items = d.items; GL.more = d.more; GL.next = d.next; } catch (e) { return fail(e, 'gallery'); }
+  galleryView();
+}
+function artCard(a) {
+  const ar = a.w && a.h ? `style="aspect-ratio:${a.w}/${a.h}"` : '';
+  return `<div class="art"><div class="im" data-id="${a.id}" ${ar}><img loading="lazy" alt="Арт: ${esc(a.caption || a.name)}" src="/api/art/${a.id}/thumb"></div><div class="ft">${avatar(a.uid, a.name, 24)}<div class="n">${esc(a.name)}</div><button type="button" class="like" data-like="${a.id}">${heart(a.liked)}<span>${a.likes}</span></button></div></div>`;
+}
+function galleryView() {
+  const L = [[], []]; GL.items.forEach((a, i) => L[i % 2].push(artCard(a)));
+  const f = (k, t) => `<button type="button" class="fil ${GL.sort === k ? 'on' : ''}" data-s="${k}">${t}</button>`;
+  mount(`<div class="page">
+    <div class="row"><div><div class="sub">Арты участников чата</div><h1>Галерея</h1></div>
+      <button type="button" class="btn sm" id="add" style="width:auto;padding:0 16px 0 12px;border-radius:999px">${ICON.plus}Добавить арт</button></div>
+    <div class="pills">${f('new', 'Новые')}${f('top', 'Популярные')}${f('mine', 'Мои')}</div>
+    ${GL.items.length ? `<div class="cols"><div>${L[0].join('')}</div><div>${L[1].join('')}</div></div>` : '<div class="card note mt" style="text-align:center;font-size:14px">Здесь пока пусто. Добавь свой первый арт.</div>'}
+    ${GL.more ? '<button type="button" class="btn out mt" id="more">Показать ещё</button>' : ''}
+    <input type="file" id="file" accept="image/*" hidden>
+  </div>`, 'gallery');
+  $app.querySelectorAll('.fil').forEach(b => b.onclick = () => showGallery(b.dataset.s));
+  $app.querySelectorAll('.like').forEach(b => b.onclick = () => likeArt(b.dataset.like));
+  $app.querySelectorAll('.art .im').forEach(b => b.onclick = () => openArt(b.dataset.id));
+  $('#add').onclick = () => $('#file').click();
+  $('#file').onchange = e => { const f = e.target.files[0]; if (f) prepareUpload(f); };
+  const more = $('#more'); if (more) more.onclick = async () => {
+    more.textContent = 'Загрузка…';
+    try { const d = await api('/api/gallery/list', { sort: GL.sort, offset: GL.next }); GL.items = GL.items.concat(d.items); GL.more = d.more; GL.next = d.next; galleryView(); } catch (e) { toast('Не получилось загрузить'); more.textContent = 'Показать ещё'; }
+  };
+}
+async function likeArt(id) {
+  try {
+    const r = await api('/api/gallery/like', { id }), a = GL.items.find(x => x.id === id);
+    if (a) { a.likes = r.likes; a.liked = r.liked; }
+    document.querySelectorAll(`[data-like="${id}"]`).forEach(b => { b.innerHTML = heart(r.liked) + `<span>${r.likes}</span>`; });
+  } catch (e) { toast('Не получилось'); }
+}
+function openArt(id) {
+  const a = GL.items.find(x => x.id === id); if (!a) return;
+  const m = document.createElement('div'); m.className = 'modal';
+  m.innerHTML = `<div class="box"><img alt="Арт" src="/api/art/${a.id}/full"><div class="row"><div style="display:flex;align-items:center;gap:8px;min-width:0">${avatar(a.uid, a.name, 28)}<b style="font-size:14px">${esc(a.name)}</b></div><button type="button" class="like" id="mlike">${heart(a.liked)}<span>${a.likes}</span></button></div>
+    ${a.caption ? `<div style="font-size:15px;line-height:1.4">${esc(a.caption)}</div>` : ''}
+    <button type="button" class="btn sm" id="mclose">Закрыть</button>${a.can_delete ? '<button type="button" class="btn ghost" id="mdel" style="color:var(--pink)">Удалить арт</button>' : ''}</div>`;
+  document.body.appendChild(m);
+  $('#mclose', m).onclick = () => m.remove();
+  $('#mlike', m).onclick = async () => { await likeArt(id); const b = GL.items.find(x => x.id === id); $('#mlike', m).innerHTML = heart(b.liked) + `<span>${b.likes}</span>`; };
+  const d = $('#mdel', m); if (d) d.onclick = async () => {
+    if (!confirm('Удалить этот арт?')) return;
+    try { await api('/api/gallery/delete', { id }); m.remove(); toast('Удалено'); showGallery(); } catch (e) { toast('Не получилось удалить'); }
+  };
+}
+function prepareUpload(file) {
+  const img = new Image(), url = URL.createObjectURL(file);
+  img.onload = () => {
+    const k = Math.min(1, 1280 / Math.max(img.width, img.height)), w = Math.round(img.width * k), h = Math.round(img.height * k);
+    const cv = document.createElement('canvas'); cv.width = w; cv.height = h; const cx = cv.getContext('2d');
+    cx.fillStyle = '#fff'; cx.fillRect(0, 0, w, h); cx.drawImage(img, 0, 0, w, h); URL.revokeObjectURL(url);
+    let q = 0.86, data = cv.toDataURL('image/jpeg', q);
+    while (data.length * 0.75 > 1.8e6 && q > 0.4) { q -= 0.12; data = cv.toDataURL('image/jpeg', q); }
+    uploadModal(data, w, h);
+  };
+  img.onerror = () => toast('Не получилось открыть картинку');
+  img.src = url;
+}
+function uploadModal(data, w, h) {
+  const m = document.createElement('div'); m.className = 'modal';
+  m.innerHTML = `<div class="box"><h2>Новый арт</h2><img alt="Предпросмотр" src="${data}"><input type="text" id="cap" maxlength="120" placeholder="Подпись (необязательно)"><button type="button" class="btn" id="pub">Опубликовать</button><button type="button" class="btn ghost" id="cancel">Отмена</button></div>`;
+  document.body.appendChild(m);
+  $('#cancel', m).onclick = () => m.remove();
+  $('#pub', m).onclick = async () => {
+    const b = $('#pub', m); if (b.dataset.busy) return; b.dataset.busy = 1; b.textContent = 'Загружаю…';
+    try { await api('/api/gallery/upload', { image: data, caption: $('#cap', m).value, w, h }); m.remove(); toast('Арт опубликован'); GL.sort = 'new'; showGallery('new'); }
+    catch (e) { toast(e.code === 'too_fast' ? 'Подожди 20 секунд' : 'Не получилось загрузить'); delete b.dataset.busy; b.textContent = 'Опубликовать'; }
+  };
+}
+
+window.addEventListener('resize', () => { if (S.tab === 'game' && !G.running && $('#cv')) setupCanvas(); });
+start();
 </script>
 </body>
 </html>
