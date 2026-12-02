@@ -1,21 +1,30 @@
-
+import asyncio
+import base64
 import hashlib
 import hmac
 import html
 import json
 import os
+import random
+import re
+import secrets
 import time
+from datetime import datetime, timedelta, timezone
+from io import BytesIO
 from pathlib import Path
 from urllib.parse import parse_qsl
 
+import aiohttp
 from fastapi import FastAPI, Request, HTTPException
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, Response
 
 from aiogram import Bot, Dispatcher, F, Router
 from aiogram.client.default import DefaultBotProperties
+from aiogram.enums import ContentType
 from aiogram.exceptions import TelegramBadRequest, TelegramForbiddenError
 from aiogram.filters import Command, CommandStart
 from aiogram.types import (
+    BufferedInputFile,
     CallbackQuery,
     InlineKeyboardButton,
     InlineKeyboardMarkup,
@@ -25,6 +34,9 @@ from aiogram.types import (
     Update,
 )
 
+# ======================================================================
+# НАСТРОЙКИ (секреты берутся из переменных хостинга)
+# ======================================================================
 BOT_TOKEN = os.getenv("BOT_TOKEN", "")
 MAIN_CHAT_ID = int(os.getenv("MAIN_CHAT_ID", "0"))
 ADMIN_CHAT_ID = int(os.getenv("ADMIN_CHAT_ID", "0"))
@@ -32,6 +44,15 @@ WEBAPP_URL = os.getenv("WEBAPP_URL", "").rstrip("/")
 WEBHOOK_SECRET = os.getenv("WEBHOOK_SECRET", "")
 SETUP_SECRET = os.getenv("SETUP_SECRET", "")
 
+# Необязательные переменные
+ART_CHAT_ID = int(os.getenv("ART_CHAT_ID", "0")) or ADMIN_CHAT_ID  # где бот хранит арты
+MIN_MESSAGES = int(os.getenv("MIN_MESSAGES", "100"))  # порог активности за 7 дней
+
+# База данных: Upstash Redis (на Vercel подключается через Storage)
+KV_URL = (os.getenv("KV_REST_API_URL") or os.getenv("UPSTASH_REDIS_REST_URL") or "").rstrip("/")
+KV_TOKEN = os.getenv("KV_REST_API_TOKEN") or os.getenv("UPSTASH_REDIS_REST_TOKEN") or ""
+
+# ЭТО МОЖНО МЕНЯТЬ: роли и правила, которые видит новичок в анкете
 ROLES = ["Роль 1", "Роль 2", "Роль 3", "Роль 4"]
 
 RULES = [
@@ -40,12 +61,21 @@ RULES = [
     "Раз в неделю неактивные участники (меньше 100 сообщений) могут попасть в рулетку чистки.",
 ]
 
-LAST_APPLY = {}
+# Игра: персонажи (цена в монетах) и прокачка прыжка
+CHARS = {"cat": 0, "robot": 100, "fox": 300}
+JUMP_MAX = 5
+
+TZ = timezone(timedelta(hours=3))  # Крым живёт по московскому времени
+SYSTEM_IDS = {777000, 1087968824, 136817688}  # служебные аккаунты Telegram
+COUNTABLE = {
+    ContentType.TEXT, ContentType.PHOTO, ContentType.VIDEO, ContentType.AUDIO,
+    ContentType.VOICE, ContentType.VIDEO_NOTE, ContentType.DOCUMENT,
+    ContentType.ANIMATION, ContentType.STICKER, ContentType.POLL,
+}
+
+LAST_APPLY = {}  # запасной вариант, если база не подключена
 
 router = Router()
-dp = Dispatcher()
-dp.include_router(router)
-
 app = FastAPI()
 
 
@@ -64,8 +94,84 @@ def create_bot():
         )
 
 
+# ======================================================================
+# ХРАНИЛИЩЕ: Redis через REST (подходит для serverless)
+# ======================================================================
+class Store:
+    @property
+    def ok(self):
+        return bool(KV_URL and KV_TOKEN)
+
+    async def pipe(self, cmds):
+        if not self.ok:
+            raise HTTPException(status_code=503, detail="no_storage")
+
+        body = [[str(p) for p in c] for c in cmds]
+
+        try:
+            timeout = aiohttp.ClientTimeout(total=8)
+            async with aiohttp.ClientSession(timeout=timeout) as s:
+                async with s.post(
+                    KV_URL + "/pipeline",
+                    json=body,
+                    headers={"Authorization": "Bearer " + KV_TOKEN}
+                ) as r:
+                    status = r.status
+                    data = await r.json(content_type=None)
+        except Exception:
+            raise HTTPException(status_code=503, detail="storage_error")
+
+        if status != 200 or not isinstance(data, list):
+            raise HTTPException(status_code=503, detail="storage_error")
+
+        out = []
+        for item in data:
+            if isinstance(item, dict) and item.get("error"):
+                raise HTTPException(status_code=503, detail="storage_error")
+            out.append(item.get("result") if isinstance(item, dict) else item)
+        return out
+
+    async def cmd(self, *c):
+        return (await self.pipe([c]))[0]
 
 
+store = Store()
+
+
+def to_dict(flat):
+    if not flat:
+        return {}
+    return dict(zip(flat[::2], flat[1::2]))
+
+
+def day_key(shift=0):
+    d = datetime.now(TZ).date() - timedelta(days=shift)
+    return d.isoformat()
+
+
+def week_key():
+    y, w, _ = datetime.now(TZ).isocalendar()
+    return f"{y}-W{w:02d}"
+
+
+def short_name(first, last=""):
+    first = (first or "").strip() or "Без имени"
+    last = (last or "").strip()
+    return f"{first} {last[0]}." if last else first
+
+
+def plural_msgs(n):
+    n = abs(int(n))
+    if n % 10 == 1 and n % 100 != 11:
+        return "сообщение"
+    if 2 <= n % 10 <= 4 and not 12 <= n % 100 <= 14:
+        return "сообщения"
+    return "сообщений"
+
+
+# ======================================================================
+# ПРОВЕРКА ПОДПИСИ TELEGRAM И РОЛИ
+# ======================================================================
 def check_init_data(init_data):
     try:
         pairs = dict(parse_qsl(init_data, strict_parsing=True))
@@ -135,8 +241,34 @@ async def read_request(request):
     return user, data
 
 
-# ---------------- БОТ ----------------
+async def auth(request):
+    user, data = await read_request(request)
+    if not user:
+        raise HTTPException(status_code=401, detail="auth")
+    return user, data
 
+
+async def need_member(bot, user):
+    role = await get_role(bot, user["id"])
+    if role == "newbie":
+        raise HTTPException(status_code=403, detail="not_member")
+    return role
+
+
+async def need_admin(bot, user):
+    role = await get_role(bot, user["id"])
+    if role != "admin":
+        raise HTTPException(status_code=403, detail="not_admin")
+    return role
+
+
+def user_name(user):
+    return short_name(user.get("first_name"), user.get("last_name"))
+
+
+# ======================================================================
+# БОТ
+# ======================================================================
 @router.message(Command("id"))
 async def chat_id(message: Message):
     await message.answer(
@@ -228,6 +360,12 @@ async def decide(call: CallbackQuery, bot: Bot):
 
         verdict = f"Отклонено: {who}"
 
+    if store.ok:
+        try:
+            await store.cmd("DEL", f"apply:{uid}")
+        except HTTPException:
+            pass
+
     if call.message:
         await call.message.edit_text(
             call.message.html_text + f"\n\n<b>{verdict}</b>",
@@ -237,12 +375,57 @@ async def decide(call: CallbackQuery, bot: Bot):
     await call.answer("Готово")
 
 
-# ---------------- САЙТ ----------------
+# Подсчёт сообщений основного чата. Этот обработчик должен быть
+# ПОСЛЕДНИМ среди обработчиков сообщений.
+@router.message(F.chat.id == MAIN_CHAT_ID)
+async def count_message(message: Message):
+    if not store.ok:
+        return
 
+    try:
+        # Новые участники и ушедшие: обновляем список участников
+        if message.new_chat_members:
+            cmds = []
+            for u in message.new_chat_members:
+                if not u.is_bot:
+                    cmds.append(["SADD", "roster", u.id])
+                    cmds.append(["HSET", "names", u.id, short_name(u.first_name, u.last_name)])
+            if cmds:
+                await store.pipe(cmds)
+            return
+
+        if message.left_chat_member:
+            await store.pipe([["SREM", "roster", message.left_chat_member.id]])
+            return
+
+        u = message.from_user
+        if not u or u.is_bot or u.id in SYSTEM_IDS:
+            return
+
+        if message.content_type not in COUNTABLE:
+            return
+
+        key = f"msgs:{day_key()}"
+        await store.pipe([
+            ["HINCRBY", key, u.id, 1],
+            ["EXPIRE", key, 10 * 86400],
+            ["SADD", "roster", u.id],
+            ["HSET", "names", u.id, short_name(u.first_name, u.last_name)],
+            ["SETNX", "since", int(time.time())],
+        ])
+    except Exception:
+        # подсчёт не должен ломать работу бота
+        return
+
+
+# ======================================================================
+# САЙТ
+# ======================================================================
 @app.get("/")
 async def index():
     return FileResponse(
-        Path(__file__).parent / "index.html"
+        Path(__file__).parent / "index.html",
+        headers={"Cache-Control": "no-cache"}
     )
 
 
@@ -253,26 +436,48 @@ async def api_me(request: Request):
     if not user:
         raise HTTPException(status_code=401, detail="auth")
 
+    uid = user["id"]
+    name = user_name(user)
+
     async with create_bot() as bot:
-        role = await get_role(bot, user["id"])
+        role = await get_role(bot, uid)
+
+    storage = store.ok
+    application = None
+
+    if storage:
+        try:
+            cmds = [["HSET", "names", uid, name]]
+            if role == "newbie":
+                cmds.append(["GET", f"apply:{uid}"])
+            else:
+                cmds.append(["SADD", "roster", uid])
+            res = await store.pipe(cmds)
+            if role == "newbie" and res[1]:
+                rec = json.loads(res[1])
+                application = {"role": rec.get("role"), "wish": rec.get("wish", "")}
+        except (HTTPException, ValueError):
+            storage = False
 
     return {
         "role": role,
-        "name": user.get("first_name", ""),
+        "id": uid,
+        "name": name,
         "roles": ROLES,
-        "rules": RULES
+        "rules": RULES,
+        "storage": storage,
+        "threshold": MIN_MESSAGES,
+        "application": application,
     }
 
 
 @app.post("/api/apply")
 async def api_apply(request: Request):
-    user, data = await read_request(request)
-
-    if not user:
-        raise HTTPException(status_code=401, detail="auth")
+    user, data = await auth(request)
+    uid = user["id"]
 
     async with create_bot() as bot:
-        if await get_role(bot, user["id"]) != "newbie":
+        if await get_role(bot, uid) != "newbie":
             raise HTTPException(status_code=400, detail="already_in")
 
         chosen = data.get("role")
@@ -280,14 +485,26 @@ async def api_apply(request: Request):
         if chosen not in ROLES:
             raise HTTPException(status_code=400, detail="bad_role")
 
-        wish = html.escape(str(data.get("wish", ""))[:500])
+        wish_raw = str(data.get("wish", ""))[:500]
+        wish = html.escape(wish_raw)
 
-        now = time.time()
+        old = None
 
-        if now - LAST_APPLY.get(user["id"], 0) < 60:
-            raise HTTPException(status_code=429, detail="too_fast")
-
-        LAST_APPLY[user["id"]] = now
+        if store.ok:
+            got = await store.cmd("SET", f"rl:apply:{uid}", 1, "NX", "EX", 60)
+            if not got:
+                raise HTTPException(status_code=429, detail="too_fast")
+            raw = await store.cmd("GET", f"apply:{uid}")
+            if raw:
+                try:
+                    old = json.loads(raw)
+                except ValueError:
+                    old = None
+        else:
+            now = time.time()
+            if now - LAST_APPLY.get(uid, 0) < 60:
+                raise HTTPException(status_code=429, detail="too_fast")
+            LAST_APPLY[uid] = now
 
         name = html.escape(
             (
@@ -305,7 +522,7 @@ async def api_apply(request: Request):
 
         text = (
             "<b>Новая заявка</b>\n"
-            f'Имя: <a href="tg://user?id={user["id"]}">'
+            f'Имя: <a href="tg://user?id={uid}">'
             f'{name}</a> ({username})\n'
             f"Роль: {html.escape(chosen)}\n"
             f"Пожелания: {wish}"
@@ -316,26 +533,692 @@ async def api_apply(request: Request):
                 [
                     InlineKeyboardButton(
                         text="Принять",
-                        callback_data=f"ok:{user['id']}"
+                        callback_data=f"ok:{uid}"
                     ),
                     InlineKeyboardButton(
                         text="Отклонить",
-                        callback_data=f"no:{user['id']}"
+                        callback_data=f"no:{uid}"
                     )
                 ]
             ]
         )
 
-        await bot.send_message(
-            ADMIN_CHAT_ID,
-            text,
-            reply_markup=kb
-        )
+        msg_id = None
+
+        # Если человек правит анкету, обновляем прежнюю карточку у админов
+        if old and old.get("msg"):
+            try:
+                await bot.edit_message_text(
+                    text,
+                    chat_id=ADMIN_CHAT_ID,
+                    message_id=old["msg"],
+                    reply_markup=kb
+                )
+                msg_id = old["msg"]
+            except TelegramBadRequest as e:
+                if "not modified" in str(e).lower():
+                    msg_id = old["msg"]
+
+        if msg_id is None:
+            sent = await bot.send_message(
+                ADMIN_CHAT_ID,
+                text,
+                reply_markup=kb
+            )
+            msg_id = sent.message_id
+
+        if store.ok:
+            rec = {"role": chosen, "wish": wish_raw, "msg": msg_id, "ts": int(time.time())}
+            await store.cmd(
+                "SET", f"apply:{uid}", json.dumps(rec, ensure_ascii=False),
+                "EX", 30 * 86400
+            )
 
     return {"ok": True}
 
 
-# ---------------- TELEGRAM WEBHOOK ----------------
+# ======================================================================
+# РУЛЕТКА ЧИСТКИ (только админ)
+# ======================================================================
+async def week_counts():
+    """Сообщения по участникам за последние 7 дней + когда бот начал считать."""
+    keys = [f"msgs:{day_key(i)}" for i in range(7)]
+    res = await store.pipe([["HGETALL", k] for k in keys] + [["GET", "since"]])
+
+    total = {}
+    for flat in res[:7]:
+        for uid, n in to_dict(flat).items():
+            total[int(uid)] = total.get(int(uid), 0) + int(n)
+
+    since = int(res[7]) if res[7] else None
+    return total, since
+
+
+def days_counted(since):
+    if not since:
+        return 0
+    return min(7, int((time.time() - since) // 86400))
+
+
+async def build_candidates(bot):
+    """Участники, которые написали меньше порога. Админы не участвуют."""
+    counts, since = await week_counts()
+    roster = [int(x) for x in (await store.cmd("SMEMBERS", "roster") or [])]
+
+    admins = await bot.get_chat_administrators(MAIN_CHAT_ID)
+    admin_ids = {a.user.id for a in admins}
+
+    low = [i for i in roster if i not in admin_ids and counts.get(i, 0) < MIN_MESSAGES]
+
+    sem = asyncio.Semaphore(8)
+
+    async def check(i):
+        async with sem:
+            try:
+                m = await bot.get_chat_member(MAIN_CHAT_ID, i)
+            except TelegramBadRequest:
+                return i, "gone"
+            except Exception:
+                return i, "unknown"
+        if m.status in ("left", "kicked"):
+            return i, "gone"
+        if m.status == "member" or (m.status == "restricted" and getattr(m, "is_member", True)):
+            return i, "ok"
+        return i, "skip"
+
+    results = await asyncio.gather(*[check(i) for i in low])
+
+    gone = [i for i, st in results if st == "gone"]
+    ok_ids = [i for i, st in results if st == "ok"]
+
+    cmds = []
+    if gone:
+        cmds.append(["SREM", "roster", *gone])
+    if ok_ids:
+        cmds.append(["HMGET", "names", *ok_ids])
+    res = await store.pipe(cmds) if cmds else []
+    names = res[-1] if ok_ids else []
+
+    cands = []
+    for n, i in enumerate(ok_ids):
+        cands.append({
+            "id": i,
+            "name": (names[n] if names and names[n] else f"ID {i}"),
+            "count": counts.get(i, 0),
+        })
+
+    cands.sort(key=lambda c: (c["count"], c["name"]))
+    return cands, since
+
+
+def pending_view(p):
+    """Что показываем админу: до вращения victims скрыты."""
+    if not p:
+        return None
+    out = {"stage": p["stage"], "dice": p["dice"], "k": p["k"], "candidates": p["cands"]}
+    if p["stage"] >= 2:
+        vic = set(p["victims"])
+        out["victims"] = [c for c in p["cands"] if c["id"] in vic]
+        out["safe"] = [c for c in p["cands"] if c["id"] not in vic]
+    return out
+
+
+async def load_pending():
+    raw = await store.cmd("GET", "roul:pending")
+    if not raw:
+        return None
+    try:
+        return json.loads(raw)
+    except ValueError:
+        return None
+
+
+@app.post("/api/roulette/status")
+async def roulette_status(request: Request):
+    user, _ = await auth(request)
+
+    async with create_bot() as bot:
+        await need_admin(bot, user)
+        pending = await load_pending()
+        cands, since = await build_candidates(bot)
+
+    return {
+        "candidates": cands,
+        "threshold": MIN_MESSAGES,
+        "days": days_counted(since),
+        "pending": pending_view(pending),
+    }
+
+
+@app.post("/api/roulette/dice")
+async def roulette_dice(request: Request):
+    user, _ = await auth(request)
+
+    async with create_bot() as bot:
+        await need_admin(bot, user)
+
+        pending = await load_pending()
+        if pending:
+            return pending_view(pending)
+
+        cands, _since = await build_candidates(bot)
+        if not cands:
+            raise HTTPException(status_code=400, detail="nobody")
+
+        rng = random.SystemRandom()
+        dice = rng.randint(1, 6)
+        k = min(dice, len(cands))
+        victims = [c["id"] for c in rng.sample(cands, k)]
+
+        pending = {
+            "stage": 1,
+            "dice": dice,
+            "k": k,
+            "cands": cands,
+            "victims": victims,
+            "by": user["id"],
+            "ts": int(time.time()),
+        }
+        await store.cmd("SET", "roul:pending", json.dumps(pending, ensure_ascii=False), "EX", 3600)
+
+    return pending_view(pending)
+
+
+@app.post("/api/roulette/spin")
+async def roulette_spin(request: Request):
+    user, _ = await auth(request)
+
+    async with create_bot() as bot:
+        await need_admin(bot, user)
+
+    pending = await load_pending()
+    if not pending:
+        raise HTTPException(status_code=400, detail="no_pending")
+
+    if pending["stage"] < 2:
+        pending["stage"] = 2
+        await store.cmd("SET", "roul:pending", json.dumps(pending, ensure_ascii=False), "EX", 3600)
+
+    return pending_view(pending)
+
+
+@app.post("/api/roulette/cancel")
+async def roulette_cancel(request: Request):
+    user, _ = await auth(request)
+
+    async with create_bot() as bot:
+        await need_admin(bot, user)
+
+    await store.cmd("DEL", "roul:pending")
+    return {"ok": True}
+
+
+@app.post("/api/roulette/confirm")
+async def roulette_confirm(request: Request):
+    user, _ = await auth(request)
+
+    async with create_bot() as bot:
+        await need_admin(bot, user)
+
+        pending = await load_pending()
+        if not pending or pending["stage"] < 2:
+            raise HTTPException(status_code=400, detail="no_pending")
+
+        # Сразу удаляем, чтобы повторное нажатие не исключило второй раз
+        await store.cmd("DEL", "roul:pending")
+
+        vic = set(pending["victims"])
+        victims = [c for c in pending["cands"] if c["id"] in vic]
+
+        kicked, failed = [], []
+
+        for v in victims:
+            try:
+                await bot.ban_chat_member(MAIN_CHAT_ID, v["id"])
+                await bot.unban_chat_member(MAIN_CHAT_ID, v["id"], only_if_banned=True)
+                kicked.append(v)
+            except Exception as e:
+                failed.append({**v, "error": type(e).__name__})
+
+        if kicked:
+            await store.pipe([["SREM", "roster", *[v["id"] for v in kicked]]])
+
+            for v in kicked:
+                try:
+                    await bot.send_message(
+                        v["id"],
+                        "Тебя исключили из чата по итогам рулетки чистки: "
+                        "за неделю было меньше "
+                        f"{MIN_MESSAGES} сообщений. "
+                        "Если хочешь вернуться, подай заявку заново через бота."
+                    )
+                except Exception:
+                    pass
+
+            names = ", ".join(html.escape(v["name"]) for v in kicked)
+            try:
+                await bot.send_message(
+                    MAIN_CHAT_ID,
+                    f"<b>Рулетка чистки</b>\nКубик показал {pending['dice']}. "
+                    f"Из {len(pending['cands'])} участников в зоне риска "
+                    f"вылетают: {names}."
+                )
+            except Exception:
+                pass
+
+    return {"kicked": kicked, "failed": failed}
+
+
+# ======================================================================
+# ИГРА
+# ======================================================================
+def parse_player(flat):
+    d = to_dict(flat)
+    owned = [x for x in (d.get("owned") or "cat").split(",") if x in CHARS]
+    if "cat" not in owned:
+        owned.insert(0, "cat")
+    char = d.get("char", "cat")
+    if char not in owned:
+        char = "cat"
+    return {
+        "coins": int(d.get("coins", 0)),
+        "life": int(d.get("life", 0)),
+        "char": char,
+        "owned": owned,
+        "jump": min(JUMP_MAX, int(d.get("jump", 0))),
+        "best": int(d.get("best", 0)),
+    }
+
+
+def jump_cost(level):
+    return 50 * (level + 1) if level < JUMP_MAX else None
+
+
+def player_view(p):
+    return {
+        "coins": p["coins"],
+        "level": 1 + p["life"] // 100,
+        "progress": p["life"] % 100,
+        "char": p["char"],
+        "owned": p["owned"],
+        "jump": p["jump"],
+        "jump_max": JUMP_MAX,
+        "jump_cost": jump_cost(p["jump"]),
+        "best": p["best"],
+        "chars": [{"id": k, "price": v} for k, v in CHARS.items()],
+    }
+
+
+async def load_player(uid):
+    flat = await store.cmd("HGETALL", f"p:{uid}")
+    return parse_player(flat)
+
+
+@app.post("/api/game/state")
+async def game_state(request: Request):
+    user, _ = await auth(request)
+
+    async with create_bot() as bot:
+        await need_member(bot, user)
+
+    return player_view(await load_player(user["id"]))
+
+
+@app.post("/api/game/run")
+async def game_run(request: Request):
+    user, data = await auth(request)
+    uid = user["id"]
+
+    async with create_bot() as bot:
+        await need_member(bot, user)
+
+    try:
+        dist = int(data.get("distance", 0))
+        coins = int(data.get("coins", 0))
+        dur = float(data.get("duration", 0))
+    except (TypeError, ValueError):
+        raise HTTPException(status_code=400, detail="bad_run")
+
+    # Простая защита от накрутки: скорость и число монет ограничены
+    if dur < 1 or dist < 0 or coins < 0 or dist > 75 * dur + 20 or coins > dist // 3 + 3 or coins > 300:
+        raise HTTPException(status_code=400, detail="bad_run")
+
+    score = dist + coins * 10
+    wk = f"lb:week:{week_key()}"
+
+    prev = await load_player(uid)
+    record = dist > prev["best"]
+
+    cmds = [
+        ["HSET", "names", uid, user_name(user)],
+        ["HINCRBY", f"p:{uid}", "coins", coins],
+        ["HINCRBY", f"p:{uid}", "life", coins],
+        ["ZADD", "lb:all", "GT", score, uid],
+        ["ZADD", wk, "GT", score, uid],
+        ["EXPIRE", wk, 21 * 86400],
+    ]
+    if record:
+        cmds.append(["HSET", f"p:{uid}", "best", dist])
+    await store.pipe(cmds)
+
+    state = player_view(await load_player(uid))
+    return {"state": state, "score": score, "record": record}
+
+
+@app.post("/api/game/action")
+async def game_action(request: Request):
+    user, data = await auth(request)
+    uid = user["id"]
+
+    async with create_bot() as bot:
+        await need_member(bot, user)
+
+    kind = data.get("type")
+    item = data.get("id")
+    p = await load_player(uid)
+    key = f"p:{uid}"
+
+    if kind == "select_char":
+        if item not in p["owned"]:
+            raise HTTPException(status_code=400, detail="not_owned")
+        await store.cmd("HSET", key, "char", item)
+
+    elif kind == "buy_char":
+        if item not in CHARS or item in p["owned"]:
+            raise HTTPException(status_code=400, detail="bad_item")
+        if p["coins"] < CHARS[item]:
+            raise HTTPException(status_code=400, detail="no_coins")
+        await store.pipe([
+            ["HINCRBY", key, "coins", -CHARS[item]],
+            ["HSET", key, "owned", ",".join(p["owned"] + [item]), "char", item],
+        ])
+
+    elif kind == "upgrade_jump":
+        cost = jump_cost(p["jump"])
+        if cost is None:
+            raise HTTPException(status_code=400, detail="max_level")
+        if p["coins"] < cost:
+            raise HTTPException(status_code=400, detail="no_coins")
+        await store.pipe([
+            ["HINCRBY", key, "coins", -cost],
+            ["HINCRBY", key, "jump", 1],
+        ])
+
+    else:
+        raise HTTPException(status_code=400, detail="bad_action")
+
+    return player_view(await load_player(uid))
+
+
+# ======================================================================
+# ТАБЛИЦА ЛИДЕРОВ
+# ======================================================================
+@app.post("/api/leaders")
+async def leaders(request: Request):
+    user, data = await auth(request)
+    uid = user["id"]
+
+    async with create_bot() as bot:
+        await need_member(bot, user)
+
+    period = "all" if data.get("period") == "all" else "week"
+    key = "lb:all" if period == "all" else f"lb:week:{week_key()}"
+
+    top_flat, rank, score = await store.pipe([
+        ["ZREVRANGE", key, 0, 9, "WITHSCORES"],
+        ["ZREVRANK", key, uid],
+        ["ZSCORE", key, uid],
+    ])
+
+    top_ids = [int(x) for x in top_flat[::2]]
+    top_scores = [int(float(x)) for x in top_flat[1::2]]
+
+    ids = top_ids + [uid]
+    cmds = [["HMGET", "names", *ids]] + [["HGET", f"p:{i}", "life"] for i in ids]
+    res = await store.pipe(cmds)
+    names = res[0]
+    lifes = res[1:]
+
+    def level(n):
+        return 1 + int(lifes[n] or 0) // 100
+
+    top = [
+        {
+            "id": i,
+            "name": names[n] or f"ID {i}",
+            "score": top_scores[n],
+            "level": level(n),
+        }
+        for n, i in enumerate(top_ids)
+    ]
+
+    me = {
+        "id": uid,
+        "name": names[-1] or user_name(user),
+        "rank": (int(rank) + 1) if rank is not None else None,
+        "score": int(float(score)) if score is not None else 0,
+        "level": level(len(ids) - 1),
+    }
+
+    return {"period": period, "top": top, "me": me}
+
+
+# ======================================================================
+# ГАЛЕРЕЯ АРТОВ
+# ======================================================================
+ART_PAGE = 12
+ART_ID = re.compile(r"^[A-Za-z0-9_-]{4,16}$")
+
+
+@app.post("/api/gallery/list")
+async def gallery_list(request: Request):
+    user, data = await auth(request)
+    uid = user["id"]
+
+    async with create_bot() as bot:
+        role = await need_member(bot, user)
+
+    sort = data.get("sort")
+    key = {"top": "art:top", "mine": f"art:u:{uid}"}.get(sort, "art:new")
+
+    try:
+        offset = max(0, int(data.get("offset", 0)))
+    except (TypeError, ValueError):
+        offset = 0
+
+    ids = await store.cmd("ZREVRANGE", key, offset, offset + ART_PAGE) or []
+    more = len(ids) > ART_PAGE
+    ids = ids[:ART_PAGE]
+
+    items = []
+
+    if ids:
+        cmds = []
+        for i in ids:
+            cmds += [
+                ["HGETALL", f"art:{i}"],
+                ["SCARD", f"art:{i}:likes"],
+                ["SISMEMBER", f"art:{i}:likes", uid],
+            ]
+        res = await store.pipe(cmds)
+
+        for n, i in enumerate(ids):
+            h = to_dict(res[3 * n])
+            if not h:
+                continue
+            author = int(h.get("uid", 0))
+            items.append({
+                "id": i,
+                "uid": author,
+                "name": h.get("name", ""),
+                "caption": h.get("caption", ""),
+                "w": int(h.get("w", 0)),
+                "h": int(h.get("h", 0)),
+                "likes": int(res[3 * n + 1]),
+                "liked": bool(res[3 * n + 2]),
+                "can_delete": role == "admin" or author == uid,
+            })
+
+    return {"items": items, "more": more, "next": offset + ART_PAGE}
+
+
+@app.post("/api/gallery/upload")
+async def gallery_upload(request: Request):
+    user, data = await auth(request)
+    uid = user["id"]
+
+    async with create_bot() as bot:
+        await need_member(bot, user)
+
+        raw = str(data.get("image", ""))
+        if "," in raw:
+            raw = raw.split(",", 1)[1]
+
+        try:
+            img = base64.b64decode(raw, validate=True)
+        except Exception:
+            raise HTTPException(status_code=400, detail="bad_image")
+
+        if not (1000 < len(img) <= 2_500_000) or img[:3] != b"\xff\xd8\xff":
+            raise HTTPException(status_code=400, detail="bad_image")
+
+        got = await store.cmd("SET", f"rl:art:{uid}", 1, "NX", "EX", 20)
+        if not got:
+            raise HTTPException(status_code=429, detail="too_fast")
+
+        name = user_name(user)
+        caption = str(data.get("caption", ""))[:120].strip()
+
+        try:
+            w = max(0, min(5000, int(data.get("w", 0))))
+            h = max(0, min(5000, int(data.get("h", 0))))
+        except (TypeError, ValueError):
+            w = h = 0
+
+        # Telegram служит хранилищем картинок: храним только file_id
+        try:
+            sent = await bot.send_photo(
+                ART_CHAT_ID,
+                BufferedInputFile(img, "art.jpg"),
+                caption=f"Арт · {html.escape(name)}"
+            )
+        except Exception:
+            raise HTTPException(status_code=502, detail="send_failed")
+
+        sizes = sent.photo
+        full = sizes[-1]
+        thumb = min((p for p in sizes if p.width >= 300), key=lambda p: p.width, default=full)
+
+        aid = secrets.token_urlsafe(6)
+        ts = int(time.time())
+        ts_ms = int(time.time() * 1000)  # миллисекунды: порядок точный даже в одну секунду
+
+        await store.pipe([
+            [
+                "HSET", f"art:{aid}",
+                "uid", uid, "name", name, "caption", caption, "ts", ts,
+                "full", full.file_id, "thumb", thumb.file_id,
+                "w", w, "h", h, "msg", sent.message_id,
+            ],
+            ["ZADD", "art:new", ts_ms, aid],
+            ["ZADD", "art:top", 0, aid],
+            ["ZADD", f"art:u:{uid}", ts_ms, aid],
+        ])
+
+    return {"ok": True, "id": aid}
+
+
+@app.post("/api/gallery/like")
+async def gallery_like(request: Request):
+    user, data = await auth(request)
+    uid = user["id"]
+
+    async with create_bot() as bot:
+        await need_member(bot, user)
+
+    aid = str(data.get("id", ""))
+    if not ART_ID.match(aid):
+        raise HTTPException(status_code=400, detail="bad_id")
+
+    exists, liked = await store.pipe([
+        ["EXISTS", f"art:{aid}"],
+        ["SISMEMBER", f"art:{aid}:likes", uid],
+    ])
+    if not exists:
+        raise HTTPException(status_code=404, detail="not_found")
+
+    lk = f"art:{aid}:likes"
+    _, count = await store.pipe([
+        ["SREM" if liked else "SADD", lk, uid],
+        ["SCARD", lk],
+    ])
+    await store.cmd("ZADD", "art:top", "XX", count, aid)
+
+    return {"likes": int(count), "liked": not liked}
+
+
+@app.post("/api/gallery/delete")
+async def gallery_delete(request: Request):
+    user, data = await auth(request)
+    uid = user["id"]
+
+    async with create_bot() as bot:
+        role = await need_member(bot, user)
+
+        aid = str(data.get("id", ""))
+        if not ART_ID.match(aid):
+            raise HTTPException(status_code=400, detail="bad_id")
+
+        h = to_dict(await store.cmd("HGETALL", f"art:{aid}"))
+        if not h:
+            raise HTTPException(status_code=404, detail="not_found")
+
+        author = int(h.get("uid", 0))
+        if role != "admin" and author != uid:
+            raise HTTPException(status_code=403, detail="forbidden")
+
+        await store.pipe([
+            ["DEL", f"art:{aid}"],
+            ["DEL", f"art:{aid}:likes"],
+            ["ZREM", "art:new", aid],
+            ["ZREM", "art:top", aid],
+            ["ZREM", f"art:u:{author}", aid],
+        ])
+
+        try:
+            await bot.delete_message(ART_CHAT_ID, int(h.get("msg", 0)))
+        except Exception:
+            pass
+
+    return {"ok": True}
+
+
+@app.get("/api/art/{aid}/{size}")
+async def art_image(aid: str, size: str):
+    if not store.ok or size not in ("thumb", "full") or not ART_ID.match(aid):
+        raise HTTPException(status_code=404, detail="not_found")
+
+    file_id = await store.cmd("HGET", f"art:{aid}", size)
+    if not file_id:
+        raise HTTPException(status_code=404, detail="not_found")
+
+    async with create_bot() as bot:
+        buf = BytesIO()
+        await bot.download(file_id, destination=buf)
+
+    return Response(
+        buf.getvalue(),
+        media_type="image/jpeg",
+        headers={"Cache-Control": "public, max-age=86400, immutable"}
+    )
+
+
+# ======================================================================
+# TELEGRAM WEBHOOK
+# ======================================================================
+dp = Dispatcher()
+dp.include_router(router)
+
 
 @app.post("/api/webhook")
 async def telegram_webhook(request: Request):
@@ -365,9 +1248,9 @@ async def telegram_webhook(request: Request):
     return {"ok": True}
 
 
-# ---------------- ПОДКЛЮЧЕНИЕ WEBHOOK ----------------
-
-
+# ======================================================================
+# ПОДКЛЮЧЕНИЕ WEBHOOK (открывается один раз в браузере)
+# ======================================================================
 @app.get("/api/setup")
 async def setup(key: str):
     if not SETUP_SECRET or not hmac.compare_digest(
@@ -417,4 +1300,3 @@ async def setup(key: str):
             "error": type(e).__name__,
             "details": str(e)[:300]
         }, status_code=500)
-        
