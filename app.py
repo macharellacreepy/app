@@ -360,37 +360,44 @@ async def telegram_webhook(request: Request):
 
 # ---------------- ПОДКЛЮЧЕНИЕ WEBHOOK ----------------
 
+
 @app.get("/api/setup")
 async def setup(key: str):
     if not SETUP_SECRET or not hmac.compare_digest(
-        key,
-        SETUP_SECRET
+        key, SETUP_SECRET
     ):
         raise HTTPException(status_code=403, detail="Forbidden")
 
     if not WEBAPP_URL or not WEBHOOK_SECRET:
-        raise HTTPException(
-            status_code=500,
-            detail="Не заданы WEBAPP_URL или WEBHOOK_SECRET"
-        )
+        return JSONResponse({
+            "ok": False,
+            "error": "Missing WEBAPP_URL or WEBHOOK_SECRET"
+        }, status_code=500)
 
-    async with create_bot() as bot:
-        webhook_url = WEBAPP_URL + "/api/webhook"
+    try:
+        async with create_bot() as bot:
+            webhook_url = WEBAPP_URL + "/api/webhook"
 
-        await bot.set_webhook(
-            url=webhook_url,
-            secret_token=WEBHOOK_SECRET,
-            allowed_updates=["message", "callback_query"]
-        )
-
-        await bot.set_chat_menu_button(
-            menu_button=MenuButtonWebApp(
-                text="Открыть",
-                web_app=WebAppInfo(url=WEBAPP_URL)
+            await bot.set_webhook(
+                url=webhook_url,
+                secret_token=WEBHOOK_SECRET,
+                allowed_updates=["message", "callback_query"]
             )
-        )
 
-    return {
-        "ok": True,
-        "webhook": webhook_url
-    }
+            await bot.set_chat_menu_button(
+                menu_button=MenuButtonWebApp(
+                    text="Открыть",
+                    web_app=WebAppInfo(url=WEBAPP_URL)
+                )
+            )
+
+        return {
+            "ok": True,
+            "webhook": webhook_url
+        }
+
+    except Exception as e:
+        return JSONResponse({
+            "ok": False,
+            "error": type(e).__name__
+        }, status_code=500)
