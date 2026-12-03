@@ -1085,6 +1085,7 @@ async def gallery_list(request: Request):
 
 
 
+
 @app.post("/api/gallery/upload")
 async def gallery_upload(request: Request):
     user, data = await auth(request)
@@ -1154,39 +1155,11 @@ async def gallery_upload(request: Request):
             ["ZADD", f"art:u:{uid}", ts_ms, aid],
         ])
     except Exception:
-        raise
-
-    return {"ok": True, "id": aid}
-
-        # Telegram служит хранилищем картинок: храним только file_id
         try:
-            sent = await bot.send_photo(
-                ART_CHAT_ID,
-                BufferedInputFile(img, "art.jpg"),
-                caption=f"Арт · {html.escape(name)}"
-            )
+            await client.delete(blob.pathname)
         except Exception:
-            raise HTTPException(status_code=502, detail="send_failed")
-
-        sizes = sent.photo
-        full = sizes[-1]
-        thumb = min((p for p in sizes if p.width >= 300), key=lambda p: p.width, default=full)
-
-        aid = secrets.token_urlsafe(6)
-        ts = int(time.time())
-        ts_ms = int(time.time() * 1000)  # миллисекунды: порядок точный даже в одну секунду
-
-        await store.pipe([
-            [
-                "HSET", f"art:{aid}",
-                "uid", uid, "name", name, "caption", caption, "ts", ts,
-                "full", full.file_id, "thumb", thumb.file_id,
-                "w", w, "h", h, "msg", sent.message_id,
-            ],
-            ["ZADD", "art:new", ts_ms, aid],
-            ["ZADD", "art:top", 0, aid],
-            ["ZADD", f"art:u:{uid}", ts_ms, aid],
-        ])
+            pass
+        raise
 
     return {"ok": True, "id": aid}
 
@@ -1207,18 +1180,27 @@ async def gallery_like(request: Request):
         ["EXISTS", f"art:{aid}"],
         ["SISMEMBER", f"art:{aid}:likes", uid],
     ])
+
     if not exists:
         raise HTTPException(status_code=404, detail="not_found")
 
     lk = f"art:{aid}:likes"
+
     _, count = await store.pipe([
         ["SREM" if liked else "SADD", lk, uid],
         ["SCARD", lk],
     ])
+
+    new_liked = not bool(liked)
+
     await store.cmd("ZADD", "art:top", "XX", count, aid)
 
-    return {"likes": int(count), "liked": not 
-          
+    return {
+        "likes": int(count),
+        "liked": new_liked,
+    }
+
+
 @app.post("/api/gallery/delete")
 async def gallery_delete(request: Request):
     user, data = await auth(request)
@@ -1236,6 +1218,7 @@ async def gallery_delete(request: Request):
         raise HTTPException(status_code=404, detail="not_found")
 
     author = int(h.get("uid", 0))
+
     if role != "admin" and author != uid:
         raise HTTPException(status_code=403, detail="forbidden")
 
@@ -1260,8 +1243,6 @@ async def gallery_delete(request: Request):
     ])
 
     return {"ok": True}
-
-
 
 
 @app.get("/api/art/{aid}/{size}")
@@ -1294,6 +1275,7 @@ async def art_image(request: Request, aid: str, size: str):
         media_type="image/jpeg",
         headers={"Cache-Control": "private, max-age=3600"}
     )
+
 
 
 # ======================================================================
