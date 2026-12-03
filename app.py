@@ -1124,10 +1124,12 @@ async def gallery_upload(request: Request):
     ts_ms = int(time.time() * 1000)
     pathname = f"arts/{aid}.jpg"
 
-    set_headers(request.headers)
-    client = AsyncBlobClient()
-
     try:
+        from vercel.blob import AsyncBlobClient
+        from vercel.headers import set_headers
+
+        set_headers(request.headers)
+        client = AsyncBlobClient()
         blob = await client.put(
             pathname,
             img,
