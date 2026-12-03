@@ -1220,11 +1220,13 @@ async def gallery_like(request: Request):
         "return {1 - liked, redis.call('SCARD', KEYS[1])}"
     )
     new_liked, count = await store.cmd("EVAL", toggle_script, 1, lk, uid)
+    new_liked = bool(int(new_liked))
+    count = int(count)
 
     await store.cmd("ZADD", "art:top", "XX", count, aid)
 
     return {
-        "likes": int(count),
+        "likes": count,
         "liked": new_liked,
     }
 
