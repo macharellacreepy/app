@@ -1,3 +1,4 @@
+
 import asyncio
 import base64
 import hashlib
@@ -18,13 +19,13 @@ from fastapi import FastAPI, Request, HTTPException
 from fastapi.responses import FileResponse, JSONResponse, Response
 from vercel.blob import AsyncBlobClient
 from vercel.headers import set_headers
+
 from aiogram import Bot, Dispatcher, F, Router
 from aiogram.client.default import DefaultBotProperties
 from aiogram.enums import ContentType
 from aiogram.exceptions import TelegramBadRequest, TelegramForbiddenError
 from aiogram.filters import Command, CommandStart
 from aiogram.types import (
-    BufferedInputFile,
     CallbackQuery,
     InlineKeyboardButton,
     InlineKeyboardMarkup,
@@ -33,6 +34,7 @@ from aiogram.types import (
     WebAppInfo,
     Update,
 )
+
 
 # ======================================================================
 # НАСТРОЙКИ (секреты берутся из переменных хостинга)
@@ -45,7 +47,7 @@ WEBHOOK_SECRET = os.getenv("WEBHOOK_SECRET", "")
 SETUP_SECRET = os.getenv("SETUP_SECRET", "")
 
 # Необязательные переменные
-ART_CHAT_ID = int(os.getenv("ART_CHAT_ID", "0")) or ADMIN_CHAT_ID  # где бот хранит арты
+
 MIN_MESSAGES = int(os.getenv("MIN_MESSAGES", "100"))  # порог активности за 7 дней
 
 # База данных: Upstash Redis (на Vercel подключается через Storage)
