@@ -1086,6 +1086,20 @@ async def gallery_list(request: Request):
 
 @app.post("/api/gallery/upload")
 async def gallery_upload(request: Request):
+    try:
+        return await _gallery_upload_impl(request)
+    except HTTPException:
+        raise
+    except Exception as e:
+        print(
+            "GALLERY_UPLOAD_UNCAUGHT:",
+            type(e).__name__,
+            repr(e),
+        )
+        raise HTTPException(status_code=500, detail="gallery_upload_failed")
+
+
+async def _gallery_upload_impl(request: Request):
     from vercel.blob import AsyncBlobClient
     from vercel.headers import set_headers
     user, data = await auth(request)
