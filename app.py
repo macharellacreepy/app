@@ -1140,19 +1140,16 @@ async def _gallery_upload_impl(request: Request):
     pathname = f"arts/{aid}.jpg"
 
     try:
-        from vercel.blob import AsyncBlobClient
+        from vercel import blob as blob_sdk
 
-        blob_token = os.getenv("BLOB_READ_WRITE_TOKEN")
-        if not blob_token:
+        if not os.getenv("BLOB_READ_WRITE_TOKEN"):
             raise RuntimeError("BLOB_READ_WRITE_TOKEN is missing in this deployment")
 
-        client = AsyncBlobClient()
-        blob = await client.put(
+        blob = await blob_sdk.put_blob(
             pathname,
             img,
             access="private",
             content_type="image/jpeg",
-            token=blob_token,
         )
     except Exception as e:
         print(
@@ -1186,7 +1183,7 @@ async def _gallery_upload_impl(request: Request):
         ])
     except Exception:
         try:
-            await client.delete(blob.pathname)
+            await blob_sdk.delete_blob(blob.pathname, access="private")
         except Exception:
             pass
         raise
@@ -1233,8 +1230,7 @@ async def gallery_like(request: Request):
 
 @app.post("/api/gallery/delete")
 async def gallery_delete(request: Request):
-    from vercel.blob import AsyncBlobClient
-    from vercel.headers import set_headers
+    from vercel import blob as blob_sdk
     user, data = await auth(request)
     uid = user["id"]
 
@@ -1258,11 +1254,8 @@ async def gallery_delete(request: Request):
     if not pathname:
         raise HTTPException(status_code=404, detail="not_found")
 
-    set_headers(request.headers)
-    client = AsyncBlobClient()
-
     try:
-        await client.delete(pathname)
+        await blob_sdk.delete_blob(pathname, access="private")
     except Exception:
         raise HTTPException(status_code=502, detail="blob_delete_failed")
 
@@ -1279,8 +1272,7 @@ async def gallery_delete(request: Request):
 
 @app.get("/api/art/{aid}/{size}")
 async def art_image(request: Request, aid: str, size: str):
-    from vercel.blob import AsyncBlobClient
-    from vercel.headers import set_headers
+    from vercel import blob as blob_sdk
     if not store.ok or size not in ("thumb", "full") or not ART_ID.match(aid):
         raise HTTPException(status_code=404, detail="not_found")
 
@@ -1288,16 +1280,9 @@ async def art_image(request: Request, aid: str, size: str):
     if not pathname:
         raise HTTPException(status_code=404, detail="not_found")
 
-    set_headers(request.headers)
-    client = AsyncBlobClient()
-
     try:
-        result = await client.get(pathname, access="private")
-
-        if result.status_code != 200:
-            raise HTTPException(status_code=404, detail="not_found")
-
-        img = b"".join([chunk async for chunk in result.stream])
+        result = await blob_sdk.get_blob(pathname, access="private")
+        img = result.body
 
     except HTTPException:
         raise
