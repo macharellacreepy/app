@@ -1140,15 +1140,18 @@ async def _gallery_upload_impl(request: Request):
 
     try:
         from vercel.blob import AsyncBlobClient
-        from vercel.headers import set_headers
 
-        set_headers(request.headers)
+        blob_token = os.getenv("BLOB_READ_WRITE_TOKEN")
+        if not blob_token:
+            raise RuntimeError("BLOB_READ_WRITE_TOKEN is missing in this deployment")
+
         client = AsyncBlobClient()
         blob = await client.put(
             pathname,
             img,
             access="private",
             content_type="image/jpeg",
+            token=blob_token,
         )
     except Exception as e:
         print(
