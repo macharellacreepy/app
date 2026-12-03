@@ -1134,7 +1134,14 @@ async def gallery_upload(request: Request):
             access="private",
             content_type="image/jpeg",
         )
-    except Exception:
+    except Exception as e:
+        print(
+            "BLOB_UPLOAD_ERROR:",
+            type(e).__name__,
+            repr(e),
+            "BLOB_STORE_ID_SET=", bool(os.getenv("BLOB_STORE_ID")),
+            "BLOB_READ_WRITE_TOKEN_SET=", bool(os.getenv("BLOB_READ_WRITE_TOKEN")),
+        )
         raise HTTPException(status_code=502, detail="blob_upload_failed")
 
     try:
