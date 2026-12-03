@@ -276,6 +276,7 @@ async def chat_id(message: Message):
     )
 
 @router.message(Command("app"))
+@router.message(Command("selas"))
 async def open_group_app(message: Message, bot: Bot):
     if message.chat.type == "private":
         return
