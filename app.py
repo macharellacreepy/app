@@ -1083,6 +1083,7 @@ async def gallery_list(request: Request):
     return {"items": items, "more": more, "next": offset + ART_PAGE}
 
 
+
 @app.post("/api/gallery/upload")
 async def gallery_upload(request: Request):
     user, data = await auth(request)
@@ -1091,30 +1092,70 @@ async def gallery_upload(request: Request):
     async with create_bot() as bot:
         await need_member(bot, user)
 
-        raw = str(data.get("image", ""))
-        if "," in raw:
-            raw = raw.split(",", 1)[1]
+    raw = str(data.get("image", ""))
+    if "," in raw:
+        raw = raw.split(",", 1)[1]
 
-        try:
-            img = base64.b64decode(raw, validate=True)
-        except Exception:
-            raise HTTPException(status_code=400, detail="bad_image")
+    try:
+        img = base64.b64decode(raw, validate=True)
+    except Exception:
+        raise HTTPException(status_code=400, detail="bad_image")
 
-        if not (1000 < len(img) <= 2_500_000) or img[:3] != b"\xff\xd8\xff":
-            raise HTTPException(status_code=400, detail="bad_image")
+    if not (1000 < len(img) <= 2_500_000) or img[:3] != b"\xff\xd8\xff":
+        raise HTTPException(status_code=400, detail="bad_image")
 
-        got = await store.cmd("SET", f"rl:art:{uid}", 1, "NX", "EX", 20)
-        if not got:
-            raise HTTPException(status_code=429, detail="too_fast")
+    got = await store.cmd("SET", f"rl:art:{uid}", 1, "NX", "EX", 20)
+    if not got:
+        raise HTTPException(status_code=429, detail="too_fast")
 
-        name = user_name(user)
-        caption = str(data.get("caption", ""))[:120].strip()
+    name = user_name(user)
+    caption = str(data.get("caption", ""))[:120].strip()
 
-        try:
-            w = max(0, min(5000, int(data.get("w", 0))))
-            h = max(0, min(5000, int(data.get("h", 0))))
-        except (TypeError, ValueError):
-            w = h = 0
+    try:
+        w = max(0, min(5000, int(data.get("w", 0))))
+        h = max(0, min(5000, int(data.get("h", 0))))
+    except (TypeError, ValueError):
+        w = h = 0
+
+    aid = secrets.token_urlsafe(6)
+    ts = int(time.time())
+    ts_ms = int(time.time() * 1000)
+    pathname = f"arts/{aid}.jpg"
+
+    set_headers(request.headers)
+    client = AsyncBlobClient()
+
+    try:
+        blob = await client.put(
+            pathname,
+            img,
+            access="private",
+            content_type="image/jpeg",
+        )
+    except Exception:
+        raise HTTPException(status_code=502, detail="blob_upload_failed")
+
+    try:
+        await store.pipe([
+            [
+                "HSET", f"art:{aid}",
+                "uid", uid,
+                "name", name,
+                "caption", caption,
+                "ts", ts,
+                "full", blob.pathname,
+                "thumb", blob.pathname,
+                "w", w,
+                "h", h,
+            ],
+            ["ZADD", "art:new", ts_ms, aid],
+            ["ZADD", "art:top", 0, aid],
+            ["ZADD", f"art:u:{uid}", ts_ms, aid],
+        ])
+    except Exception:
+        raise
+
+    return {"ok": True, "id": aid}
 
         # Telegram служит хранилищем картинок: храним только file_id
         try:
