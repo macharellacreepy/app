@@ -1096,12 +1096,13 @@ async def gallery_upload(request: Request):
             type(e).__name__,
             repr(e),
         )
-        raise HTTPException(status_code=500, detail="gallery_upload_failed")
+        raise HTTPException(
+            status_code=500,
+            detail=f"gallery_upload_failed:{type(e).__name__}",
+        )
 
 
 async def _gallery_upload_impl(request: Request):
-    from vercel.blob import AsyncBlobClient
-    from vercel.headers import set_headers
     user, data = await auth(request)
     uid = user["id"]
 
@@ -1161,7 +1162,10 @@ async def _gallery_upload_impl(request: Request):
             "BLOB_STORE_ID_SET=", bool(os.getenv("BLOB_STORE_ID")),
             "BLOB_READ_WRITE_TOKEN_SET=", bool(os.getenv("BLOB_READ_WRITE_TOKEN")),
         )
-        raise HTTPException(status_code=502, detail="blob_upload_failed")
+        raise HTTPException(
+            status_code=502,
+            detail=f"blob_upload_failed:{type(e).__name__}",
+        )
 
     try:
         await store.pipe([
@@ -1202,22 +1206,20 @@ async def gallery_like(request: Request):
     if not ART_ID.match(aid):
         raise HTTPException(status_code=400, detail="bad_id")
 
-    exists, liked = await store.pipe([
-        ["EXISTS", f"art:{aid}"],
-        ["SISMEMBER", f"art:{aid}:likes", uid],
-    ])
-
+    exists = await store.cmd("EXISTS", f"art:{aid}")
     if not exists:
         raise HTTPException(status_code=404, detail="not_found")
 
     lk = f"art:{aid}:likes"
-
-    _, count = await store.pipe([
-        ["SREM" if liked else "SADD", lk, uid],
-        ["SCARD", lk],
-    ])
-
-    new_liked = not bool(liked)
+    toggle_script = (
+        "local liked = redis.call('SISMEMBER', KEYS[1], ARGV[1]); "
+        "if liked == 1 then "
+        "redis.call('SREM', KEYS[1], ARGV[1]); "
+        "else redis.call('SADD', KEYS[1], ARGV[1]); "
+        "end; "
+        "return {1 - liked, redis.call('SCARD', KEYS[1])}"
+    )
+    new_liked, count = await store.cmd("EVAL", toggle_script, 1, lk, uid)
 
     await store.cmd("ZADD", "art:top", "XX", count, aid)
 
