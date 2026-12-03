@@ -601,7 +601,7 @@ async function likeArt(id) {
     const r = await api('/api/gallery/like', { id }), a = GL.items.find(x => x.id === id);
     if (a) { a.likes = r.likes; a.liked = r.liked; }
     document.querySelectorAll(`[data-like="${id}"]`).forEach(b => { b.innerHTML = heart(r.liked) + `<span>${r.likes}</span>`; });
-  } catch (e) { toast('Не получилось'); }
+  } catch (e) { toast('Лайк: ' + (e.code || 'ошибка')); }
 }
 function openArt(id) {
   const a = GL.items.find(x => x.id === id); if (!a) return;
@@ -638,7 +638,7 @@ function uploadModal(data, w, h) {
   $('#pub', m).onclick = async () => {
     const b = $('#pub', m); if (b.dataset.busy) return; b.dataset.busy = 1; b.textContent = 'Загружаю…';
     try { await api('/api/gallery/upload', { image: data, caption: $('#cap', m).value, w, h }); m.remove(); toast('Арт опубликован'); GL.sort = 'new'; showGallery('new'); }
-    catch (e) { toast(e.code === 'too_fast' ? 'Подожди 20 секунд' : 'Не получилось загрузить'); delete b.dataset.busy; b.textContent = 'Опубликовать'; }
+    catch (e) { toast(e.code === 'too_fast' ? 'Подожди 20 секунд' : 'Ошибка загрузки: ' + (e.code || 'неизвестно')); delete b.dataset.busy; b.textContent = 'Опубликовать'; }
   };
 }
 
