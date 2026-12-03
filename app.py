@@ -10,7 +10,6 @@ import re
 import secrets
 import time
 from datetime import datetime, timedelta, timezone
-from io import BytesIO
 from pathlib import Path
 from urllib.parse import parse_qsl
 
