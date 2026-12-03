@@ -1216,9 +1216,8 @@ async def gallery_like(request: Request):
     ])
     await store.cmd("ZADD", "art:top", "XX", count, aid)
 
-    return {"likes": int(count), "liked": not liked}
-
-
+    return {"likes": int(count), "liked": not 
+          
 @app.post("/api/gallery/delete")
 async def gallery_delete(request: Request):
     user, data = await auth(request)
@@ -1227,51 +1226,72 @@ async def gallery_delete(request: Request):
     async with create_bot() as bot:
         role = await need_member(bot, user)
 
-        aid = str(data.get("id", ""))
-        if not ART_ID.match(aid):
-            raise HTTPException(status_code=400, detail="bad_id")
+    aid = str(data.get("id", ""))
+    if not ART_ID.match(aid):
+        raise HTTPException(status_code=400, detail="bad_id")
 
-        h = to_dict(await store.cmd("HGETALL", f"art:{aid}"))
-        if not h:
-            raise HTTPException(status_code=404, detail="not_found")
+    h = to_dict(await store.cmd("HGETALL", f"art:{aid}"))
+    if not h:
+        raise HTTPException(status_code=404, detail="not_found")
 
-        author = int(h.get("uid", 0))
-        if role != "admin" and author != uid:
-            raise HTTPException(status_code=403, detail="forbidden")
+    author = int(h.get("uid", 0))
+    if role != "admin" and author != uid:
+        raise HTTPException(status_code=403, detail="forbidden")
 
-        await store.pipe([
-            ["DEL", f"art:{aid}"],
-            ["DEL", f"art:{aid}:likes"],
-            ["ZREM", "art:new", aid],
-            ["ZREM", "art:top", aid],
-            ["ZREM", f"art:u:{author}", aid],
-        ])
+    pathname = h.get("full")
+    if not pathname:
+        raise HTTPException(status_code=404, detail="not_found")
 
-        try:
-            await bot.delete_message(ART_CHAT_ID, int(h.get("msg", 0)))
-        except Exception:
-            pass
+    set_headers(request.headers)
+    client = AsyncBlobClient()
+
+    try:
+        await client.delete(pathname)
+    except Exception:
+        raise HTTPException(status_code=502, detail="blob_delete_failed")
+
+    await store.pipe([
+        ["DEL", f"art:{aid}"],
+        ["DEL", f"art:{aid}:likes"],
+        ["ZREM", "art:new", aid],
+        ["ZREM", "art:top", aid],
+        ["ZREM", f"art:u:{author}", aid],
+    ])
 
     return {"ok": True}
 
 
+
+
 @app.get("/api/art/{aid}/{size}")
-async def art_image(aid: str, size: str):
+async def art_image(request: Request, aid: str, size: str):
     if not store.ok or size not in ("thumb", "full") or not ART_ID.match(aid):
         raise HTTPException(status_code=404, detail="not_found")
 
-    file_id = await store.cmd("HGET", f"art:{aid}", size)
-    if not file_id:
+    pathname = await store.cmd("HGET", f"art:{aid}", size)
+    if not pathname:
         raise HTTPException(status_code=404, detail="not_found")
 
-    async with create_bot() as bot:
-        buf = BytesIO()
-        await bot.download(file_id, destination=buf)
+    set_headers(request.headers)
+    client = AsyncBlobClient()
+
+    try:
+        result = await client.get(pathname, access="private")
+
+        if result.status_code != 200:
+            raise HTTPException(status_code=404, detail="not_found")
+
+        img = b"".join([chunk async for chunk in result.stream])
+
+    except HTTPException:
+        raise
+    except Exception:
+        raise HTTPException(status_code=502, detail="blob_read_failed")
 
     return Response(
-        buf.getvalue(),
+        img,
         media_type="image/jpeg",
-        headers={"Cache-Control": "public, max-age=86400, immutable"}
+        headers={"Cache-Control": "private, max-age=3600"}
     )
 
 
