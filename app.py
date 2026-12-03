@@ -17,7 +17,8 @@ from urllib.parse import parse_qsl
 import aiohttp
 from fastapi import FastAPI, Request, HTTPException
 from fastapi.responses import FileResponse, JSONResponse, Response
-
+from vercel.blob import AsyncBlobClient
+from vercel.headers import set_headers
 from aiogram import Bot, Dispatcher, F, Router
 from aiogram.client.default import DefaultBotProperties
 from aiogram.enums import ContentType
