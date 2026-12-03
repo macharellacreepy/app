@@ -275,7 +275,27 @@ async def chat_id(message: Message):
         f"ID этого чата: <code>{message.chat.id}</code>"
     )
 
+@router.message(Command("app"))
+async def open_group_app(message: Message, bot: Bot):
+    if message.chat.type == "private":
+        return
 
+    me = await bot.get_me()
+    url = f"https://t.me/{me.username}?startapp"
+
+    kb = InlineKeyboardMarkup(
+        inline_keyboard=[[
+            InlineKeyboardButton(
+                text="🚀 Запустить приложение",
+                url=url
+            )
+        ]]
+    )
+
+    await message.answer(
+        "Нажми кнопку, чтобы открыть приложение:",
+        reply_markup=kb
+    )
 @router.message(CommandStart())
 async def start(message: Message):
     if message.chat.type != "private":
