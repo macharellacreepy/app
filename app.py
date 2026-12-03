@@ -17,8 +17,6 @@ from urllib.parse import parse_qsl
 import aiohttp
 from fastapi import FastAPI, Request, HTTPException
 from fastapi.responses import FileResponse, JSONResponse, Response
-from vercel.blob import AsyncBlobClient
-from vercel.headers import set_headers
 
 from aiogram import Bot, Dispatcher, F, Router
 from aiogram.client.default import DefaultBotProperties
@@ -1088,6 +1086,8 @@ async def gallery_list(request: Request):
 
 @app.post("/api/gallery/upload")
 async def gallery_upload(request: Request):
+    from vercel.blob import AsyncBlobClient
+    from vercel.headers import set_headers
     user, data = await auth(request)
     uid = user["id"]
 
@@ -1203,6 +1203,8 @@ async def gallery_like(request: Request):
 
 @app.post("/api/gallery/delete")
 async def gallery_delete(request: Request):
+    from vercel.blob import AsyncBlobClient
+    from vercel.headers import set_headers
     user, data = await auth(request)
     uid = user["id"]
 
@@ -1247,6 +1249,8 @@ async def gallery_delete(request: Request):
 
 @app.get("/api/art/{aid}/{size}")
 async def art_image(request: Request, aid: str, size: str):
+    from vercel.blob import AsyncBlobClient
+    from vercel.headers import set_headers
     if not store.ok or size not in ("thumb", "full") or not ART_ID.match(aid):
         raise HTTPException(status_code=404, detail="not_found")
 
