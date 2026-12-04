@@ -412,168 +412,171 @@ function doneView(r) {
   $('#back').onclick = () => showRoulette();
 }
 
-/* ---------- ИГРА ---------- */
-const GW = 390, GH = 330, GROUND = 270, PX = 70, PW = 40, PH = 48;
-const G = { player: null, run: null, raf: 0, last: 0, running: false, cv: null, ctx: null, scale: 1, hud: {} };
-const CHAR_NAMES = { cat: 'Кот', robot: 'Робот', fox: 'Лис' };
-
-function rr(c, x, y, w, h, r) { r = Math.min(r, w / 2, h / 2); c.beginPath(); c.moveTo(x + r, y); c.arcTo(x + w, y, x + w, y + h, r); c.arcTo(x + w, y + h, x, y + h, r); c.arcTo(x, y + h, x, y, r); c.arcTo(x, y, x + w, y, r); c.closePath(); }
-function drawChar(c, id, x, y, t, air) {
-  const leg = air ? 0 : Math.sin(t * 18) * 3, bob = air ? 0 : Math.abs(Math.sin(t * 18)) * -1.5;
-  c.save(); c.translate(x, y + bob);
-  if (id === 'robot') {
-    c.fillStyle = '#5EDCF0'; c.strokeStyle = '#5EDCF0'; c.lineWidth = 3; c.lineCap = 'round';
-    c.beginPath(); c.moveTo(20, 0); c.lineTo(20, 6); c.stroke(); c.beginPath(); c.arc(20, 2, 3, 0, 7); c.fill();
-    rr(c, 2, 6, 36, 34, 9); c.fill();
-    c.fillStyle = '#14121F'; rr(c, 9, 16, 8, 8, 2); c.fill(); rr(c, 23, 16, 8, 8, 2); c.fill(); rr(c, 12, 29, 16, 4, 2); c.fill();
-    c.fillStyle = '#5EDCF0'; rr(c, 6, 38 + leg, 9, 10 - leg, 4); c.fill(); rr(c, 25, 38 - leg, 9, 10 + leg, 4); c.fill();
+/* ---------- ПОНИ-РАННЕР ---------- */
+const GW = 390, GH = 330, GROUND = 270, PX = 70, PW = 42, PH = 50;
+const G = { player:null, run:null, raf:0, last:0, running:false, cv:null, ctx:null, scale:1, hud:{} };
+const CHAR_NAMES = { earth:'Земная пони', unicorn:'Единорог', pegasus:'Пегас' };
+const CHAR_DESC = {
+  earth:'Обычная пони. Надёжный старт без особых способностей.',
+  unicorn:'Магия рога ломает ТОЛЬКО деревянные преграды.',
+  pegasus:'Мощные крылья дают более длинный и высокий прыжок.'
+};
+function rr(c,x,y,w,h,r){r=Math.min(r,w/2,h/2);c.beginPath();c.moveTo(x+r,y);c.arcTo(x+w,y,x+w,y+h,r);c.arcTo(x+w,y+h,x,y+h,r);c.arcTo(x,y+h,x,y,r);c.arcTo(x,y,x+w,y,r);c.closePath();}
+function drawChar(c,id,x,y,t,air){
+  const bob=air?0:Math.abs(Math.sin(t*17))*-1.4, leg=air?0:Math.sin(t*17)*3;
+  c.save();c.translate(x,y+bob);
+  if(id==='earth'){
+    c.fillStyle='#D99A70';c.beginPath();c.moveTo(6,15);c.lineTo(3,0);c.lineTo(17,9);c.fill();
+    c.fillStyle='#B96F54';c.beginPath();c.moveTo(31,13);c.lineTo(39,1);c.lineTo(38,20);c.fill();
+    c.fillStyle='#E9B18A';rr(c,2,7,39,31,13);c.fill();
+    c.fillStyle='#5B3441';c.beginPath();c.arc(28,19,2.7,0,7);c.fill();
+    c.fillStyle='#B65C7A';c.beginPath();c.ellipse(17,9,10,5,-.4,0,7);c.fill();
+    c.fillStyle='#7C4B45';rr(c,8,35+leg,7,14-leg,3);c.fill();rr(c,28,35-leg,7,14+leg,3);c.fill();
+  } else if(id==='unicorn'){
+    c.fillStyle='#C9A6F5';c.beginPath();c.moveTo(19,8);c.lineTo(25,-8);c.lineTo(29,9);c.fill();
+    c.fillStyle='#9B7AD0';c.beginPath();c.moveTo(5,14);c.lineTo(3,1);c.lineTo(17,9);c.fill();
+    c.fillStyle='#E7D7FF';rr(c,2,8,39,30,13);c.fill();
+    c.fillStyle='#4D356E';c.beginPath();c.arc(29,19,2.7,0,7);c.fill();
+    c.strokeStyle='#F8D96B';c.lineWidth=2;c.beginPath();c.arc(25,2,8,-1.2,1.3);c.stroke();
+    c.fillStyle='#A889D7';rr(c,8,35+leg,7,14-leg,3);c.fill();rr(c,28,35-leg,7,14+leg,3);c.fill();
   } else {
-    const col = id === 'fox' ? '#FFB347' : '#C6F432';
-    c.fillStyle = col;
-    c.beginPath(); c.moveTo(4, 8); c.lineTo(8, -6); c.lineTo(18, 2); c.fill();
-    c.beginPath(); c.moveTo(36, 8); c.lineTo(32, -6); c.lineTo(22, 2); c.fill();
-    rr(c, 0, 0, 40, 38, id === 'fox' ? 14 : 12); c.fill();
-    c.fillStyle = '#14121F'; c.beginPath(); c.arc(14, 16, 3.5, 0, 7); c.fill(); c.beginPath(); c.arc(27, 16, 3.5, 0, 7); c.fill();
-    if (id === 'fox') { c.beginPath(); c.arc(20, 26, 3, 0, 7); c.fill(); }
-    else { c.strokeStyle = '#14121F'; c.lineWidth = 2.5; c.lineCap = 'round'; c.beginPath(); c.moveTo(16, 25); c.quadraticCurveTo(20, 29, 24, 25); c.stroke(); }
-    c.fillStyle = col; rr(c, 6, 36 + leg, 9, 12 - leg, 4); c.fill(); rr(c, 25, 36 - leg, 9, 12 + leg, 4); c.fill();
+    c.fillStyle='#86D5E8';c.beginPath();c.moveTo(5,14);c.lineTo(2,0);c.lineTo(18,9);c.fill();
+    c.fillStyle='#65B7D1';rr(c,2,8,39,30,13);c.fill();
+    c.fillStyle='#D8F7FF';c.beginPath();c.ellipse(12,21,10,5,-.5,0,7);c.fill();
+    c.fillStyle='#24465C';c.beginPath();c.arc(29,19,2.7,0,7);c.fill();
+    c.fillStyle='#4B9CB9';rr(c,8,35+leg,7,14-leg,3);c.fill();rr(c,28,35-leg,7,14+leg,3);c.fill();
+    c.fillStyle='#B9F0FF';c.beginPath();c.ellipse(0,22,10,5,-.6,0,7);c.fill();
   }
   c.restore();
 }
-const CITY = [[0, 50, 80], [60, 60, 110], [130, 45, 65], [190, 70, 120], [270, 50, 80], [330, 60, 100], [400, 45, 70], [460, 60, 115]];
-
-function newRun() { return { t: 0, dist: 0, speed: 300, py: GROUND - PH, vy: 0, air: false, obs: [], coins: [], nextObs: 450, got: 0, over: false, spin: 0 }; }
-function jumpV() { return 760 * (1 + 0.05 * (G.player ? G.player.jump : 0)); }
-
-function spawnObstacle(run) {
-  const w = 26 + Math.random() * 16, h = 28 + Math.random() * 32, x = GW + 40, tall = h > 50;
-  run.obs.push({ x, w, h, c: tall ? '#FF8F6B' : '#FF7AAE' });
-  const mid = x + w / 2, top = GROUND - h;
-  [0, 14, 22, 14, 0].forEach((a, i) => run.coins.push({ x: mid + (i - 2) * 26, y: top - 26 - a, got: false }));
-  const gap = run.speed * 0.75 + 130 + Math.random() * 170;
-  if (Math.random() < 0.4) for (let i = 0; i < 3; i++) run.coins.push({ x: x + w + gap * 0.5 + i * 26, y: GROUND - 22, got: false });
-  run.nextObs = gap + w;
+function newRun(){
+ return {t:0,dist:0,speed:300,py:GROUND-PH,vy:0,air:false,jumps:0,obs:[],coins:[],powerups:[],nextObs:390,got:0,over:false,spin:0,shield:0,magnet:0,flash:0};
 }
-
-function update(run, dt) {
-  run.t += dt; run.speed = Math.min(620, 300 + run.t * 7);
-  const dx = run.speed * dt; run.dist += dx; run.spin += dt;
-  run.vy += 2200 * dt; run.py += run.vy * dt;
-  if (run.py >= GROUND - PH) { run.py = GROUND - PH; run.vy = 0; run.air = false; } else run.air = true;
-  run.nextObs -= dx; if (run.nextObs <= 0) spawnObstacle(run);
-  run.obs.forEach(o => o.x -= dx); run.coins.forEach(c => c.x -= dx);
-  run.obs = run.obs.filter(o => o.x + o.w > -20); run.coins = run.coins.filter(c => c.x > -20 && !c.got);
-  const px0 = PX + 7, px1 = PX + PW - 5, py0 = run.py + 6, py1 = run.py + PH - 2;
-  for (const o of run.obs) if (px1 > o.x + 3 && px0 < o.x + o.w - 3 && py1 > GROUND - o.h + 3) run.over = true;
-  for (const c of run.coins) {
-    const nx = Math.max(px0, Math.min(c.x, px1)), ny = Math.max(py0, Math.min(c.y, py1));
-    if ((c.x - nx) ** 2 + (c.y - ny) ** 2 < 144) { c.got = true; run.got++; }
-  }
+function jumpV(){return (G.player.char==='pegasus'?900:740)*(1+.055*(G.player.jump||0));}
+function spawnObstacle(r){
+ const x=GW+40, roll=Math.random();
+ let type=roll<.28?'wood':roll<.53?'rock':roll<.73?'spikes':roll<.88?'crate':'bird';
+ let w=type==='bird'?38:type==='spikes'?48:30+Math.random()*13;
+ let h=type==='bird'?22:type==='spikes'?22:type==='rock'?34:38+Math.random()*17;
+ let y=type==='bird'?GROUND-92-Math.random()*35:GROUND-h;
+ r.obs.push({x,w,h,y,type,broken:false,phase:Math.random()*7});
+ const mid=x+w/2, top=type==='bird'?y:y;
+ [0,12,20,12,0].forEach((a,i)=>r.coins.push({x:mid+(i-2)*25,y:Math.max(45,top-28-a),got:false}));
+ if(Math.random()<.22) r.powerups.push({x:x+w+95,y:GROUND-70,type:Math.random()<.5?'shield':'magnet',got:false});
+ r.nextObs=r.speed*.72+150+Math.random()*210;
 }
-
-function draw(run) {
-  const c = G.ctx; c.setTransform(G.scale, 0, 0, G.scale, 0, 0);
-  const sky = c.createLinearGradient(0, 0, 0, GROUND); sky.addColorStop(0, '#1F1747'); sky.addColorStop(1, '#7A3C9E');
-  c.fillStyle = sky; c.fillRect(0, 0, GW, GH);
-  c.globalAlpha = .9; c.fillStyle = '#FFB347'; c.beginPath(); c.arc(300, 100, 44, 0, 7); c.fill(); c.globalAlpha = 1;
-  const off = (run.dist * 0.25) % 520; c.fillStyle = '#2A2150';
-  for (let k = -1; k < 2; k++) CITY.forEach(([bx, bw, bh]) => c.fillRect(bx + k * 520 - off, GROUND - bh, bw, bh));
-  c.fillStyle = '#14121F'; c.fillRect(0, GROUND, GW, GH - GROUND); c.fillStyle = '#C6F432'; c.fillRect(0, GROUND, GW, 4);
-  c.fillStyle = '#2E2A4A'; const go = run.dist % 120;
-  for (let k = -1; k < 5; k++) { c.fillRect(k * 120 - go + 20, GROUND + 22, 40, 4); c.fillRect(k * 120 - go + 80, GROUND + 40, 60, 4); }
-  run.obs.forEach(o => { c.fillStyle = o.c; rr(c, o.x, GROUND - o.h, o.w, o.h, 6); c.fill(); });
-  run.coins.forEach(k => {
-    const sx = Math.abs(Math.cos(run.spin * 5 + k.x * 0.05)) * 0.7 + 0.3;
-    c.save(); c.translate(k.x, k.y); c.scale(sx, 1); c.fillStyle = '#FFC83D'; c.strokeStyle = '#E0A200'; c.lineWidth = 2;
-    c.beginPath(); c.arc(0, 0, 10, 0, 7); c.fill(); c.stroke(); c.restore();
-  });
-  const air = Math.max(0, GROUND - PH - run.py);
-  c.fillStyle = 'rgba(0,0,0,.35)'; c.beginPath(); c.ellipse(PX + PW / 2, GROUND + 6, 18 - air / 12, 4, 0, 0, 7); c.fill();
-  drawChar(c, G.player ? G.player.char : 'cat', PX, run.py, run.t, run.air);
-  if (G.hud.coins) {
-    const m = Math.floor(run.dist / 10), w = (G.player ? G.player.coins : 0) + run.got;
-    if (G.hud.m !== m) { G.hud.m = m; G.hud.dist.textContent = fmt(m) + ' м'; }
-    if (G.hud.w !== w) { G.hud.w = w; G.hud.coins.textContent = fmt(w); }
-  }
+function update(r,dt){
+ r.t+=dt;r.speed=Math.min(640,300+r.t*6.5);const dx=r.speed*dt;r.dist+=dx;r.spin+=dt;
+ r.vy+=2100*dt;r.py+=r.vy*dt;
+ if(r.py>=GROUND-PH){r.py=GROUND-PH;r.vy=0;r.air=false;r.jumps=0;}else r.air=true;
+ r.shield=Math.max(0,r.shield-dt);r.magnet=Math.max(0,r.magnet-dt);r.flash=Math.max(0,r.flash-dt);
+ r.nextObs-=dx;if(r.nextObs<=0)spawnObstacle(r);
+ r.obs.forEach(o=>{o.x-=dx;if(o.type==='bird')o.y+=Math.sin(r.t*4+o.phase)*.7;});
+ r.coins.forEach(k=>k.x-=dx);r.powerups.forEach(k=>k.x-=dx);
+ r.obs=r.obs.filter(o=>o.x+o.w>-30&&!o.broken);r.coins=r.coins.filter(k=>k.x>-20&&!k.got);r.powerups=r.powerups.filter(k=>k.x>-20&&!k.got);
+ const px0=PX+7,px1=PX+PW-5,py0=r.py+7,py1=r.py+PH-2;
+ for(const o of r.obs){
+   if(px1>o.x+3&&px0<o.x+o.w-3&&py1>o.y+3&&py0<o.y+o.h-2){
+     if(o.type==='wood'&&G.player.char==='unicorn'){o.broken=true;r.flash=.18;continue;}
+     if(r.shield>0){r.shield=0;o.broken=true;r.flash=.3;continue;}
+     r.over=true;
+   }
+ }
+ for(const k of r.coins){
+   if(r.magnet>0&&Math.abs(k.x-PX)<145){k.x+=(PX-k.x)*Math.min(1,dt*7);k.y+=(r.py+PH/2-k.y)*Math.min(1,dt*7);}
+   const nx=Math.max(px0,Math.min(k.x,px1)),ny=Math.max(py0,Math.min(k.y,py1));
+   if((k.x-nx)**2+(k.y-ny)**2<190){k.got=true;r.got++;}
+ }
+ for(const p of r.powerups){
+   const nx=Math.max(px0,Math.min(p.x,px1)),ny=Math.max(py0,Math.min(p.y,py1));
+   if((p.x-nx)**2+(p.y-ny)**2<260){p.got=true;if(p.type==='shield')r.shield=8;else r.magnet=9;}
+ }
 }
-
-function setupCanvas() {
-  const cv = $('#cv'); if (!cv) return; G.cv = cv; G.ctx = cv.getContext('2d');
-  const r = cv.getBoundingClientRect(), dpr = Math.min(window.devicePixelRatio || 1, 2);
-  cv.width = Math.round(r.width * dpr); cv.height = Math.round(r.height * dpr); G.scale = cv.width / GW;
-  draw(newRun());
+function drawObstacle(c,o,t){
+ c.save();
+ if(o.type==='wood'){
+   c.fillStyle='#A66A3D';rr(c,o.x,GROUND-o.h,o.w,o.h,5);c.fill();c.strokeStyle='#E8B477';c.lineWidth=3;
+   c.beginPath();c.moveTo(o.x+5,GROUND-o.h+7);c.lineTo(o.x+o.w-5,GROUND-7);c.moveTo(o.x+o.w-5,GROUND-o.h+7);c.lineTo(o.x+5,GROUND-7);c.stroke();
+ }else if(o.type==='rock'){
+   c.fillStyle='#7B8199';c.beginPath();c.moveTo(o.x,GROUND);c.lineTo(o.x+5,GROUND-22);c.lineTo(o.x+o.w*.55,GROUND-o.h);c.lineTo(o.x+o.w,GROUND-14);c.lineTo(o.x+o.w-3,GROUND);c.fill();
+ }else if(o.type==='spikes'){
+   c.fillStyle='#E65E82';c.beginPath();for(let i=0;i<4;i++){c.moveTo(o.x+i*13,GROUND);c.lineTo(o.x+6+i*13,GROUND-o.h);c.lineTo(o.x+13+i*13,GROUND);}c.fill();
+ }else if(o.type==='crate'){
+   c.fillStyle='#B8784F';rr(c,o.x,GROUND-o.h,o.w,o.h,3);c.fill();c.strokeStyle='#F0C18C';c.lineWidth=3;c.strokeRect(o.x+5,GROUND-o.h+5,o.w-10,o.h-10);
+ }else{
+   c.fillStyle='#D6D9E8';c.beginPath();c.ellipse(o.x+o.w/2,o.y+o.h/2,o.w/2,o.h/2,0,0,7);c.fill();
+   c.fillStyle='#9CA4C4';c.beginPath();c.ellipse(o.x+o.w/2,o.y+o.h/2-5,13,5,Math.sin(t*8)*.6,0,7);c.fill();
+   c.fillStyle='#30243E';c.beginPath();c.arc(o.x+o.w/2+8,o.y+o.h/2-2,2,0,7);c.fill();
+ }
+ c.restore();
 }
-function stopGame() { cancelAnimationFrame(G.raf); G.running = false; }
-function jump() { const r = G.run; if (G.running && r && !r.air) { r.vy = -jumpV(); r.air = true; } }
-function tick(now) {
-  const dt = Math.min(0.033, (now - G.last) / 1000); G.last = now;
-  update(G.run, dt); draw(G.run);
-  if (G.run.over) return gameOver();
-  G.raf = requestAnimationFrame(tick);
+function draw(r){
+ const c=G.ctx;c.setTransform(G.scale,0,0,G.scale,0,0);
+ const sky=c.createLinearGradient(0,0,0,GROUND);sky.addColorStop(0,'#1F1747');sky.addColorStop(1,'#9860A9');c.fillStyle=sky;c.fillRect(0,0,GW,GH);
+ c.fillStyle='#FFE7A0';c.beginPath();c.arc(306,80,33,0,7);c.fill();
+ for(let i=0;i<32;i++){const x=(i*83-r.dist*.12)%GW,y=20+(i*47)%150;c.globalAlpha=.25+(i%3)*.15;c.fillStyle='#FFF';c.fillRect((x+GW)%GW,y,2,2);}c.globalAlpha=1;
+ const off=(r.dist*.25)%520;c.fillStyle='#342653';for(let k=-1;k<2;k++)CITY.forEach(([bx,bw,bh])=>c.fillRect(bx+k*520-off,GROUND-bh,bw,bh));
+ c.fillStyle='#171323';c.fillRect(0,GROUND,GW,GH-GROUND);c.fillStyle='#C6F432';c.fillRect(0,GROUND,GW,4);
+ c.fillStyle='#51405E';const go=r.dist%120;for(let k=-1;k<5;k++)c.fillRect(k*120-go+20,GROUND+25,48,4);
+ r.obs.forEach(o=>drawObstacle(c,o,r.t));
+ r.coins.forEach(k=>{const sx=Math.abs(Math.cos(r.spin*5+k.x*.05))*.7+.3;c.save();c.translate(k.x,k.y);c.scale(sx,1);c.fillStyle='#FFC83D';c.strokeStyle='#E0A200';c.lineWidth=2;c.beginPath();c.arc(0,0,9,0,7);c.fill();c.stroke();c.restore();});
+ r.powerups.forEach(p=>{c.save();c.translate(p.x,p.y);c.fillStyle=p.type==='shield'?'#69D8F2':'#E6A7FF';c.beginPath();c.arc(0,0,12,0,7);c.fill();c.fillStyle='#342653';c.font='bold 14px sans-serif';c.textAlign='center';c.fillText(p.type==='shield'?'✦':'✧',0,5);c.restore();});
+ const air=Math.max(0,GROUND-PH-r.py);c.fillStyle='rgba(0,0,0,.3)';c.beginPath();c.ellipse(PX+PW/2,GROUND+6,18-air/12,4,0,0,7);c.fill();
+ if(r.shield>0){c.strokeStyle='rgba(105,216,242,.85)';c.lineWidth=3;c.beginPath();c.ellipse(PX+PW/2,r.py+PH/2,29,34,0,0,7);c.stroke();}
+ drawChar(c,G.player?G.player.char:'earth',PX,r.py,r.t,r.air);
+ if(r.flash>0){c.fillStyle='rgba(255,255,255,.35)';c.fillRect(0,0,GW,GH);}
+ if(G.hud.coins){const m=Math.floor(r.dist/10),w=(G.player?G.player.coins:0)+r.got;if(G.hud.m!==m){G.hud.m=m;G.hud.dist.textContent=fmt(m)+' м';}if(G.hud.w!==w){G.hud.w=w;G.hud.coins.textContent=fmt(w);}}
 }
-function gameStart() {
-  $('#govr').style.display = 'none'; G.run = newRun(); G.running = true; G.hud.m = G.hud.w = -1; G.last = performance.now(); G.raf = requestAnimationFrame(tick);
+function setupCanvas(){const cv=$('#cv');if(!cv)return;G.cv=cv;G.ctx=cv.getContext('2d');const r=cv.getBoundingClientRect(),dpr=Math.min(window.devicePixelRatio||1,2);cv.width=Math.round(r.width*dpr);cv.height=Math.round(r.height*dpr);G.scale=cv.width/GW;draw(newRun());}
+function stopGame(){cancelAnimationFrame(G.raf);G.running=false;}
+function jump(){
+ const r=G.run;if(!G.running||!r)return;
+ const max=G.player.char==='pegasus'?2:1;
+ if(r.jumps<max){r.vy=-(r.jumps?650:jumpV());r.jumps++;r.air=true;}
 }
-async function gameOver() {
-  G.running = false; const run = G.run, dist = Math.floor(run.dist / 10), coins = run.got, ov = $('#govr');
-  const score = dist + coins * 10;
-  ov.style.display = 'flex';
-  ov.innerHTML = `<h2>Бам!</h2><div style="font-size:15px;font-weight:700">${fmt(dist)} м · ${coins} монет · ${fmt(score)} очков</div><div class="note" id="saveinfo">Сохраняю…</div><button type="button" class="btn" id="again">Ещё раз</button>`;
-  $('#again').onclick = gameStart;
-  if (run.t < 1 || dist < 1) { $('#saveinfo').textContent = ''; return; }
-  try {
-    const r = await api('/api/game/run', { distance: dist, coins, duration: Math.round(run.t * 100) / 100 });
-    G.player = r.state; const si = $('#saveinfo'); if (si) si.textContent = r.record ? 'Новый рекорд!' : 'Сохранено';
-    if (S.tab === 'game') { renderPanel(); updateHud(); }
-  } catch (e) { const si = $('#saveinfo'); if (si) si.textContent = 'Не удалось сохранить результат'; }
+function tick(now){const dt=Math.min(.033,(now-G.last)/1000);G.last=now;update(G.run,dt);draw(G.run);if(G.run.over)return gameOver();G.raf=requestAnimationFrame(tick);}
+function gameStart(){$('#govr').style.display='none';G.run=newRun();G.running=true;G.hud.m=G.hud.w=-1;G.last=performance.now();G.raf=requestAnimationFrame(tick);}
+async function gameOver(){
+ G.running=false;const run=G.run,dist=Math.floor(run.dist/10),coins=run.got,ov=$('#govr'),score=dist+coins*10;
+ ov.style.display='flex';ov.innerHTML='<h2>Пробег завершён!</h2><div style="font-size:15px;font-weight:700">'+fmt(dist)+' м · '+coins+' монет · '+fmt(score)+' очков</div><div class="note" id="saveinfo">Сохраняю…</div><button type="button" class="btn" id="again">Ещё раз</button>';$('#again').onclick=gameStart;
+ if(run.t<1||dist<1){$('#saveinfo').textContent='';return;}
+ try{const r=await api('/api/game/run',{distance:dist,coins,duration:Math.round(run.t*100)/100});G.player=r.state;const si=$('#saveinfo');if(si)si.textContent=r.record?'Новый рекорд!':'Сохранено';if(S.tab==='game'){renderPanel();updateHud();}}
+ catch(e){const si=$('#saveinfo');if(si)si.textContent='Не удалось сохранить результат';}
 }
-function updateHud() {
-  if (!G.hud.coins) return; G.hud.coins.textContent = fmt(G.player.coins); G.hud.rec.textContent = fmt(G.player.best) + ' м';
+function updateHud(){if(!G.hud.coins)return;G.hud.coins.textContent=fmt(G.player.coins);G.hud.rec.textContent=fmt(G.player.best)+' м';}
+async function showGame(){
+ loading('game');try{G.player=await api('/api/game/state');}catch(e){return fail(e,'game');}
+ mount(`<div class="page">
+ <div class="hud"><div style="display:flex;align-items:center;gap:8px">${ICON.coin}<div class="v" id="hc">${fmt(G.player.coins)}</div></div><div style="text-align:center"><div class="sub" style="font-size:12px">Дистанция</div><div class="v" id="hd">0 м</div></div><div style="text-align:right"><div class="sub" style="font-size:12px">Рекорд</div><div class="v" id="hr" style="color:var(--lime)">${fmt(G.player.best)} м</div></div></div>
+ <div class="gwrap" id="gw"><canvas id="cv"></canvas><div class="govr" id="govr"><h2>Пони-раннер</h2><div class="note">Прыгай через ловушки, собирай монеты и магические бонусы. Пегас умеет прыгать дважды!</div><button type="button" class="btn" id="play">Играть</button></div></div>
+ <div class="note mt2">🌲 Дерево · 🪨 Камень · ▲ Шипы · 📦 Ящики · 🪽 Летающие враги. Единорог разбивает только дерево.</div><div id="panel"></div></div>`,'game');
+ G.hud={coins:$('#hc'),dist:$('#hd'),rec:$('#hr')};setupCanvas();$('#play').onclick=e=>{e.stopPropagation();gameStart();};
+ $('#gw').addEventListener('pointerdown',e=>{if(e.target.closest('button'))return;e.preventDefault();jump();});renderPanel();
 }
-
-async function showGame() {
-  loading('game');
-  try { G.player = await api('/api/game/state'); } catch (e) { return fail(e, 'game'); }
-  mount(`<div class="page">
-    <div class="hud"><div style="display:flex;align-items:center;gap:8px">${ICON.coin}<div class="v" id="hc">${fmt(G.player.coins)}</div></div>
-      <div style="text-align:center"><div class="sub" style="font-size:12px">Дистанция</div><div class="v" id="hd">0 м</div></div>
-      <div style="text-align:right"><div class="sub" style="font-size:12px">Рекорд</div><div class="v" id="hr" style="color:var(--lime)">${fmt(G.player.best)} м</div></div></div>
-    <div class="gwrap" id="gw"><canvas id="cv"></canvas><div class="govr" id="govr"><h2>Раннер</h2><div class="note">Тапай по экрану, чтобы прыгать. Собирай монеты.</div><button type="button" class="btn" id="play">Играть</button></div></div>
-    <div id="panel"></div></div>`, 'game');
-  G.hud = { coins: $('#hc'), dist: $('#hd'), rec: $('#hr') };
-  setupCanvas(); $('#play').onclick = e => { e.stopPropagation(); gameStart(); };
-  $('#gw').addEventListener('pointerdown', e => { if (e.target.closest('button')) return; e.preventDefault(); jump(); });
-  renderPanel();
+document.addEventListener('keydown',e=>{if((e.code==='Space'||e.code==='ArrowUp')&&G.running){e.preventDefault();jump();}});
+function charIcon(id,size){
+ const colors={earth:'#E9B18A',unicorn:'#E7D7FF',pegasus:'#65B7D1'},horn=id==='unicorn'?'<path d="M22 9L28 1L30 12" stroke="#F8D96B" stroke-width="3" fill="none"/>':'';
+ const wing=id==='pegasus'?'<path d="M5 25Q-5 12 7 11Q18 14 15 24" fill="#B9F0FF"/>':'';
+ return `<svg width="${size}" height="${size}" viewBox="0 0 48 48" aria-hidden="true">${horn}${wing}<path d="M7 17L4 3L19 12M32 13L43 3L40 22" fill="${colors[id]}"/><rect x="4" y="10" width="40" height="34" rx="14" fill="${colors[id]}"/><circle cx="30" cy="24" r="3" fill="#34243F"/><path d="M20 33Q25 37 30 33" stroke="#34243F" stroke-width="2" fill="none" stroke-linecap="round"/></svg>`;
 }
-document.addEventListener('keydown', e => { if ((e.code === 'Space' || e.code === 'ArrowUp') && G.running) { e.preventDefault(); jump(); } });
-
-function charIcon(id, size) {
-  if (id === 'robot') return `<svg width="${size}" height="${size}" viewBox="0 0 48 48" aria-hidden="true"><line x1="24" y1="2" x2="24" y2="9" stroke="#5EDCF0" stroke-width="3" stroke-linecap="round"/><circle cx="24" cy="4" r="3" fill="#5EDCF0"/><rect x="6" y="9" width="36" height="34" rx="9" fill="#5EDCF0"/><rect x="13" y="19" width="8" height="8" rx="2" fill="#14121F"/><rect x="27" y="19" width="8" height="8" rx="2" fill="#14121F"/><rect x="16" y="32" width="16" height="4" rx="2" fill="#14121F"/></svg>`;
-  const col = id === 'fox' ? '#FFB347' : '#C6F432';
-  return `<svg width="${size}" height="${size}" viewBox="0 0 48 48" aria-hidden="true"><polygon points="8,14 12,2 22,10" fill="${col}"/><polygon points="40,14 36,2 26,10" fill="${col}"/><rect x="4" y="8" width="40" height="36" rx="${id === 'fox' ? 14 : 12}" fill="${col}"/><circle cx="18" cy="24" r="3.5" fill="#14121F"/><circle cx="31" cy="24" r="3.5" fill="#14121F"/>${id === 'fox' ? '<circle cx="24" cy="32" r="3" fill="#14121F"/>' : '<path d="M20 33q4 4 8 0" fill="none" stroke="#14121F" stroke-width="2.5" stroke-linecap="round"/>'}</svg>`;
+function renderPanel(){
+ const p=G.player,el=$('#panel');if(!el)return;
+ const chars=p.chars.map(ch=>{const own=p.owned.includes(ch.id),sel=p.char===ch.id;return `<button type="button" class="char ${sel?'on':''}" data-id="${ch.id}">${charIcon(ch.id,44)}<div class="nm">${CHAR_NAMES[ch.id]}</div><div class="st">${sel?'Выбрана':own?'Открыта':ICON.lock+ch.price+' монет'}</div><div class="sub" style="font-size:10px;line-height:1.3;margin-top:5px">${CHAR_DESC[ch.id]}</div></button>`;}).join('');
+ const upgrade=(id,title,desc,level,max,cost)=>`<div class="card" style="padding:12px"><div class="row"><b>${title}</b><span class="sub">${level}/${max}</span></div><div class="sub" style="font-size:12px;margin:5px 0 9px">${desc}</div><div class="bar"><i style="width:${level/max*100}%"></i></div><button type="button" class="btn sm mt2" data-upgrade="${id}" ${cost==null||p.coins<cost?'disabled':''}>${cost==null?'Максимум': 'Улучшить · '+cost+' монет'}</button></div>`;
+ el.innerHTML=`<div class="lbl" style="margin:14px 0 10px">Выбери пони</div><div class="chars">${chars}</div>
+ <div class="lbl mt2">Прокачка и усиления</div><div class="stack mt">
+ ${upgrade('jump','Сила прыжка','Выше прыжок и больше запас времени в воздухе',p.jump,p.jump_max,p.jump_cost)}
+ ${upgrade('shield','Защитная магия','Увеличивает длительность щита при сборе бонуса',p.shield,p.shield_max,p.shield_cost)}
+ ${upgrade('magnet','Магнит монет','Увеличивает радиус притяжения монет',p.magnet,p.magnet_max,p.magnet_cost)}
+ </div><div class="note mt2">Бонусы в забеге: ✦ щит защищает от одного столкновения, ✧ магнит притягивает монеты. Пегас может сделать второй прыжок в воздухе.</div>`;
+ el.querySelectorAll('.char').forEach(b=>b.onclick=()=>charAction(b.dataset.id));
+ el.querySelectorAll('[data-upgrade]').forEach(b=>b.onclick=()=>{const id=b.dataset.upgrade;if(p.coins<(p[id+'_cost']||0))return toast('Не хватает монет');act({type:'upgrade_'+id});});
 }
-function renderPanel() {
-  const p = G.player, el = $('#panel'); if (!el) return;
-  const cost = p.jump_cost, maxed = cost == null;
-  el.innerHTML = `<div class="lbl" style="margin-bottom:12px">Твой персонаж</div>
-    <div class="chars">${p.chars.map(c => { const own = p.owned.includes(c.id), sel = p.char === c.id;
-      return `<button type="button" class="char ${sel ? 'on' : ''}" data-id="${c.id}">${charIcon(c.id, 44)}<div class="nm">${CHAR_NAMES[c.id]}</div><div class="st">${sel ? 'Выбран' : own ? 'Открыт' : ICON.lock + c.price + ' монет'}</div></button>`; }).join('')}</div>
-    <div class="row" style="margin-top:16px;align-items:baseline"><h2 style="font-size:16px">Уровень ${p.level}</h2><div class="sub">${p.progress} / 100 монет до уровня ${p.level + 1}</div></div>
-    <div class="bar" style="margin-top:8px"><i style="width:${p.progress}%"></i></div>
-    <button type="button" class="btn mt2 ${maxed || p.coins < cost ? 'off' : ''}" id="up" style="height:52px;border-radius:16px;font-size:16px">${maxed ? 'Прыжок прокачан до максимума' : `Прокачать прыжок ${p.jump}/${p.jump_max} · ${cost} монет`}</button>`;
-  el.querySelectorAll('.char').forEach(b => b.onclick = () => charAction(b.dataset.id));
-  $('#up').onclick = () => { if (maxed) return toast('Максимум'); if (p.coins < cost) return toast('Не хватает монет'); act({ type: 'upgrade_jump' }); };
+async function charAction(id){
+ const p=G.player;if(p.owned.includes(id)){if(p.char!==id)act({type:'select_char',id});return;}
+ const price=p.chars.find(ch=>ch.id===id).price;if(p.coins<price)return toast('Не хватает монет');act({type:'buy_char',id});
 }
-async function charAction(id) {
-  const p = G.player;
-  if (p.owned.includes(id)) { if (p.char !== id) act({ type: 'select_char', id }); return; }
-  const price = p.chars.find(c => c.id === id).price;
-  if (p.coins < price) return toast(`Нужно ${price} монет`);
-  act({ type: 'buy_char', id });
-}
-async function act(body) {
-  try { G.player = await api('/api/game/action', body); renderPanel(); updateHud(); } catch (e) { toast(e.code === 'no_coins' ? 'Не хватает монет' : 'Не получилось'); }
-}
+async function act(body){try{G.player=await api('/api/game/action',body);renderPanel();updateHud();}catch(e){toast(e.code==='no_coins'?'Не хватает монет':e.code==='max_level'?'Максимальный уровень':'Не получилось');}}
 
 /* ---------- ЛИДЕРЫ ---------- */
 async function showLeaders(period) {
