@@ -1256,7 +1256,7 @@ async def gallery_delete(request: Request):
         raise HTTPException(status_code=404, detail="not_found")
 
     try:
-        await blob_sdk.delete_blob(pathname, access="private")
+        await blob_sdk.delete_blob(pathname)
     except Exception:
         raise HTTPException(status_code=502, detail="blob_delete_failed")
 
@@ -1295,6 +1295,159 @@ async def art_image(request: Request, aid: str, size: str):
         media_type="image/jpeg",
         headers={"Cache-Control": "private, max-age=3600"}
     )
+
+
+
+
+# ======================================================================
+# ФАНФИКИ И КОММЕНТАРИИ
+# ======================================================================
+FIC_ID = re.compile(r"^[A-Za-z0-9_-]{8,20}$")
+FIC_PAGE = 20
+
+
+@app.post("/api/fanfics/list")
+async def fanfics_list(request: Request):
+    user, data = await auth(request)
+    async with create_bot() as bot:
+        await need_member(bot, user)
+    try:
+        offset = max(0, int(data.get("offset", 0)))
+    except (TypeError, ValueError):
+        offset = 0
+    ids = await store.cmd("ZREVRANGE", "fic:all", offset, offset + FIC_PAGE) or []
+    more = len(ids) > FIC_PAGE
+    ids = ids[:FIC_PAGE]
+    items = []
+    if ids:
+        commands = []
+        for fic_id in ids:
+            commands.extend([
+                ["HGETALL", f"fic:{fic_id}"],
+                ["ZCARD", f"fic:{fic_id}:comments"],
+            ])
+        results = await store.pipe(commands)
+        for i, fic_id in enumerate(ids):
+            record = to_dict(results[i * 2])
+            if not record:
+                continue
+            author = str(record.get("uid", ""))
+            items.append({
+                "id": fic_id, "uid": author,
+                "name": record.get("name", ""),
+                "title": record.get("title", ""),
+                "body": record.get("body", ""),
+                "ts": int(record.get("ts", 0)),
+                "comments": int(results[i * 2 + 1] or 0),
+                "can_delete": author == str(user["id"]),
+            })
+    return {"items": items, "more": more, "next": offset + FIC_PAGE}
+
+
+@app.post("/api/fanfics/create")
+async def fanfics_create(request: Request):
+    user, data = await auth(request)
+    async with create_bot() as bot:
+        await need_member(bot, user)
+    title = str(data.get("title", "")).strip()[:120]
+    body = str(data.get("body", "")).strip()[:20000]
+    if len(title) < 2 or len(body) < 10:
+        raise HTTPException(status_code=400, detail="short_fanfic")
+    fic_id = secrets.token_urlsafe(9)
+    ts = int(time.time())
+    await store.pipe([
+        ["HSET", f"fic:{fic_id}", "uid", user["id"], "name", user_name(user),
+         "title", title, "body", body, "ts", ts],
+        ["ZADD", "fic:all", int(time.time() * 1000), fic_id],
+    ])
+    return {"ok": True, "id": fic_id}
+
+
+@app.post("/api/fanfics/detail")
+async def fanfics_detail(request: Request):
+    user, data = await auth(request)
+    async with create_bot() as bot:
+        await need_member(bot, user)
+    fic_id = str(data.get("id", ""))
+    if not FIC_ID.fullmatch(fic_id):
+        raise HTTPException(status_code=400, detail="bad_id")
+    record = to_dict(await store.cmd("HGETALL", f"fic:{fic_id}"))
+    if not record:
+        raise HTTPException(status_code=404, detail="not_found")
+    comment_ids = await store.cmd("ZREVRANGE", f"fic:{fic_id}:comments", 0, 99) or []
+    comments = []
+    if comment_ids:
+        rows = await store.pipe([
+            ["HGETALL", f"fic:{fic_id}:comment:{comment_id}"]
+            for comment_id in comment_ids
+        ])
+        for row in rows:
+            comment = to_dict(row)
+            if comment:
+                comments.append(comment)
+    author = str(record.get("uid", ""))
+    return {
+        "item": {
+            "id": fic_id, "uid": author, "name": record.get("name", ""),
+            "title": record.get("title", ""), "body": record.get("body", ""),
+            "ts": int(record.get("ts", 0)),
+            "can_delete": author == str(user["id"]),
+        },
+        "comments": comments,
+    }
+
+
+@app.post("/api/fanfics/comment")
+async def fanfics_comment(request: Request):
+    user, data = await auth(request)
+    async with create_bot() as bot:
+        await need_member(bot, user)
+    fic_id = str(data.get("id", ""))
+    body = str(data.get("body", "")).strip()[:1500]
+    if not FIC_ID.fullmatch(fic_id):
+        raise HTTPException(status_code=400, detail="bad_id")
+    if not body:
+        raise HTTPException(status_code=400, detail="empty_comment")
+    if not await store.cmd("EXISTS", f"fic:{fic_id}"):
+        raise HTTPException(status_code=404, detail="not_found")
+    comment_id = secrets.token_urlsafe(8)
+    comment = {
+        "id": comment_id, "uid": str(user["id"]),
+        "name": user_name(user), "body": body, "ts": int(time.time()),
+    }
+    flat = []
+    for key, value in comment.items():
+        flat.extend([key, value])
+    await store.pipe([
+        ["HSET", f"fic:{fic_id}:comment:{comment_id}", *flat],
+        ["ZADD", f"fic:{fic_id}:comments", int(time.time() * 1000), comment_id],
+    ])
+    return {"ok": True, "comment": comment}
+
+
+@app.post("/api/fanfics/delete")
+async def fanfics_delete(request: Request):
+    user, data = await auth(request)
+    async with create_bot() as bot:
+        await need_member(bot, user)
+    fic_id = str(data.get("id", ""))
+    if not FIC_ID.fullmatch(fic_id):
+        raise HTTPException(status_code=400, detail="bad_id")
+    record = to_dict(await store.cmd("HGETALL", f"fic:{fic_id}"))
+    if not record:
+        raise HTTPException(status_code=404, detail="not_found")
+    if str(record.get("uid", "")) != str(user["id"]):
+        raise HTTPException(status_code=403, detail="forbidden")
+    comment_ids = await store.cmd("ZRANGE", f"fic:{fic_id}:comments", 0, -1) or []
+    commands = [["DEL", f"fic:{fic_id}:comment:{cid}"] for cid in comment_ids]
+    commands.extend([
+        ["DEL", f"fic:{fic_id}:comments"],
+        ["DEL", f"fic:{fic_id}"],
+        ["ZREM", "fic:all", fic_id],
+    ])
+    await store.pipe(commands)
+    return {"ok": True}
+
 
 
 
