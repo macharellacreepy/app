@@ -491,7 +491,7 @@ function drawChar(c,id,x,y,t,air){
   c.fillStyle=p.mane;c.beginPath();c.moveTo(23,10);c.bezierCurveTo(20,1,27,-1,31,5);c.bezierCurveTo(35,-1,42,3,40,10);c.bezierCurveTo(36,7,34,10,32,13);c.bezierCurveTo(29,8,26,10,25,14);c.closePath();c.fill();
   c.strokeStyle=p.light;c.lineWidth=2;c.beginPath();c.moveTo(26,5);c.quadraticCurveTo(30,1,33,6);c.moveTo(34,4);c.quadraticCurveTo(39,2,39,7);c.stroke();
   // Рог единорога — поверх чёлки, с золотым бликом
-  if(id==='unicorn'){
+  if(id==='unicorn'||id==='alicorn'){
     c.fillStyle='#F8D76A';c.strokeStyle='#A77C38';c.lineWidth=.8;c.beginPath();c.moveTo(29,5);c.lineTo(31,-10);c.lineTo(35,6);c.closePath();c.fill();c.stroke();
     c.strokeStyle='#FFF2B0';c.lineWidth=1;c.beginPath();c.moveTo(31,-7);c.lineTo(32,2);c.stroke();
   }
