@@ -730,9 +730,11 @@ async def api_apply(request: Request):
         if await get_role(bot, uid) != "newbie":
             raise HTTPException(status_code=400, detail="already_in")
 
-        chosen = data.get("role")
+        custom_role = str(data.get("custom_role", "")).strip()
+        selected_role = str(data.get("role", "")).strip()
+        chosen = custom_role[:80] if custom_role else selected_role
 
-        if chosen not in ROLES:
+        if not chosen or (not custom_role and chosen not in ROLES):
             raise HTTPException(status_code=400, detail="bad_role")
 
         wish_raw = str(data.get("wish", ""))[:500]
