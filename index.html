@@ -421,45 +421,74 @@ const CHAR_DESC = {
 };
 function rr(c,x,y,w,h,r){r=Math.min(r,w/2,h/2);c.beginPath();c.moveTo(x+r,y);c.arcTo(x+w,y,x+w,y+h,r);c.arcTo(x+w,y+h,x,y+h,r);c.arcTo(x,y+h,x,y,r);c.arcTo(x,y,x+w,y,r);c.closePath();}
 function drawChar(c,id,x,y,t,air){
-  const bob=air?0:Math.abs(Math.sin(t*17))*-1.2, leg=air?0:Math.sin(t*17)*2.5;
-  const palettes={
-    earth:{coat:'#F5C7A8',mane:'#A94F83',mane2:'#E58AB5',eye:'#56334C',hoof:'#B97878',mark:'#E9B84F'},
-    unicorn:{coat:'#E8D9FF',mane:'#7A5AC8',mane2:'#C4A5F5',eye:'#4C3975',hoof:'#A98BD8',mark:'#E8B95B'},
-    pegasus:{coat:'#A9E3F2',mane:'#E879A8',mane2:'#F7B4D0',eye:'#315A78',hoof:'#579DB8',mark:'#F6D36D'}
-  };
-  const p=palettes[id]||palettes.earth;
+  const bob=air?0:Math.abs(Math.sin(t*17))*-1.1;
+  const stride=air?0:Math.sin(t*17)*3.2;
+  const p={
+    earth:{coat:'#F5C7A8',mane:'#A94F83',light:'#F2A5C8',dark:'#78395F',eye:'#4B83A8',hoof:'#B97878',mark:'#E9B84F'},
+    unicorn:{coat:'#E8D9FF',mane:'#7652B8',light:'#D8B8FF',dark:'#50347F',eye:'#5D72C7',hoof:'#A98BD8',mark:'#E8B95B'},
+    pegasus:{coat:'#A9E3F2',mane:'#D95E9B',light:'#F7B4D0',dark:'#A83E78',eye:'#315A78',hoof:'#579DB8',mark:'#F6D36D'}
+  }[id]||{coat:'#F5C7A8',mane:'#A94F83',light:'#F2A5C8',dark:'#78395F',eye:'#4B83A8',hoof:'#B97878',mark:'#E9B84F'};
+  const stroke='#754B67';
   c.save();c.translate(x,y+bob);
-  // Пышный хвост и грива в духе классического мультсериала MLP
-  c.fillStyle=p.mane;c.beginPath();c.moveTo(8,24);c.bezierCurveTo(-7,18,-7,34,2,38);c.bezierCurveTo(-4,47,10,45,14,35);c.fill();
-  c.fillStyle=p.mane2;c.beginPath();c.moveTo(10,22);c.bezierCurveTo(-1,15,0,29,6,31);c.fill();
-  // Туловище и округлая голова
-  c.fillStyle=p.coat;c.beginPath();c.ellipse(21,29,17,11,0,0,Math.PI*2);c.fill();
-  c.beginPath();c.ellipse(31,15,12,13,-.12,0,Math.PI*2);c.fill();
-  // Ушки
-  c.beginPath();c.moveTo(24,7);c.lineTo(22,-3);c.quadraticCurveTo(30,0,30,8);c.fill();
-  c.beginPath();c.moveTo(34,5);c.lineTo(39,-3);c.quadraticCurveTo(42,5,37,10);c.fill();
-  // Чёлка
-  c.fillStyle=p.mane;c.beginPath();c.moveTo(22,10);c.quadraticCurveTo(19,-1,31,1);c.quadraticCurveTo(42,0,40,12);c.quadraticCurveTo(34,6,31,11);c.quadraticCurveTo(27,7,22,10);c.fill();
-  c.fillStyle=p.mane2;c.beginPath();c.moveTo(24,7);c.quadraticCurveTo(29,0,35,5);c.quadraticCurveTo(30,5,28,11);c.fill();
-  // Большой выразительный глаз, блик и улыбка
-  c.fillStyle='#FFF';c.beginPath();c.ellipse(34,16,4.1,6.1,-.12,0,Math.PI*2);c.fill();
-  c.fillStyle=p.eye;c.beginPath();c.ellipse(35,17,2.1,4.1,0,0,Math.PI*2);c.fill();
-  c.fillStyle='#FFF';c.beginPath();c.arc(36,15,1.1,0,Math.PI*2);c.fill();
-  c.strokeStyle='#A85D73';c.lineWidth=1.1;c.beginPath();c.arc(39,23,3,-.2,1.15);c.stroke();
-  // Ножки с копытцами
-  c.fillStyle=p.coat;rr(c,11,35+leg,6,11-leg,3);c.fill();rr(c,27,35-leg,6,11+leg,3);c.fill();
-  c.fillStyle=p.hoof;rr(c,11,43+leg,6,4,2);c.fill();rr(c,27,43-leg,6,4,2);c.fill();
-  // Отличительные детали видов
+  c.lineCap='round';c.lineJoin='round';
+  // Хвост — длинный, пышный и разделённый на несколько прядей
+  c.fillStyle=p.dark;c.beginPath();c.moveTo(10,25);c.bezierCurveTo(2,17,-3,20,1,29);c.bezierCurveTo(-5,35,2,43,9,38);c.bezierCurveTo(15,35,15,29,10,25);c.fill();
+  c.fillStyle=p.mane;c.beginPath();c.moveTo(8,25);c.bezierCurveTo(1,18,3,28,5,30);c.bezierCurveTo(-1,37,6,40,11,34);c.fill();
+  c.fillStyle=p.light;c.beginPath();c.moveTo(8,26);c.bezierCurveTo(3,24,5,31,9,32);c.strokeStyle=p.light;c.lineWidth=2.2;c.stroke();
+  // Дальние ноги, затем округлое туловище
+  c.fillStyle=p.coat;c.strokeStyle=stroke;c.lineWidth=1.15;
+  c.beginPath();c.moveTo(15,34);c.lineTo(14,46+stride);c.quadraticCurveTo(14,49,18,49);c.lineTo(21,48);c.lineTo(21,35);c.fill();c.stroke();
+  c.beginPath();c.moveTo(29,34);c.lineTo(30,46-stride);c.quadraticCurveTo(30,49,34,49);c.lineTo(37,48);c.lineTo(36,34);c.fill();c.stroke();
+  c.fillStyle=p.coat;c.beginPath();c.ellipse(23,30,17,10.5,-.05,0,Math.PI*2);c.fill();c.stroke();
+  // Ближние ножки с отдельными копытцами
+  c.fillStyle=p.coat;c.beginPath();c.moveTo(8,33);c.lineTo(7,45-stride);c.quadraticCurveTo(7,48,11,48);c.lineTo(14,47);c.lineTo(15,34);c.fill();c.stroke();
+  c.beginPath();c.moveTo(24,36);c.lineTo(24,46+stride);c.quadraticCurveTo(24,49,28,49);c.lineTo(31,48);c.lineTo(31,35);c.fill();c.stroke();
+  c.fillStyle=p.hoof;
+  [[7,45-stride],[14,45+stride],[24,45+stride],[30,45-stride]].forEach(([hx,hy])=>{c.beginPath();c.moveTo(hx,hy);c.lineTo(hx+5,hy);c.lineTo(hx+5,hy+3);c.quadraticCurveTo(hx+2.5,hy+5,hx,hy+3);c.closePath();c.fill();c.stroke();});
+  // Кьютимарка с индивидуальным символом
+  c.save();c.translate(22,29);c.fillStyle=p.mark;
   if(id==='unicorn'){
-    c.fillStyle='#F8D76A';c.beginPath();c.moveTo(25,7);c.lineTo(29,-7);c.lineTo(33,8);c.closePath();c.fill();
-    c.strokeStyle='#FFF0A8';c.lineWidth=1;c.beginPath();c.moveTo(29,-4);c.lineTo(29,5);c.stroke();
-  } else if(id==='pegasus'){
-    c.fillStyle='#F8F5FF';c.beginPath();c.moveTo(15,23);c.quadraticCurveTo(4,13,9,10);c.quadraticCurveTo(18,12,21,24);c.fill();
-    c.strokeStyle='#79BBD0';c.lineWidth=1.2;c.beginPath();c.moveTo(10,14);c.lineTo(18,22);c.moveTo(9,18);c.lineTo(16,24);c.stroke();
+    for(let k=0;k<5;k++){c.save();c.rotate(k*Math.PI*2/5);c.beginPath();c.ellipse(0,-3,1.8,3,0,0,Math.PI*2);c.fill();c.restore();}
+    c.beginPath();c.arc(0,0,1.8,0,7);c.fill();
+  }else if(id==='pegasus'){
+    c.beginPath();c.moveTo(-5,0);c.lineTo(-1,-2);c.lineTo(0,-5);c.lineTo(2,-1);c.lineTo(5,0);c.lineTo(1,2);c.lineTo(0,5);c.lineTo(-2,1);c.closePath();c.fill();
+  }else{
+    c.beginPath();c.arc(0,0,3.2,0,7);c.fill();c.fillStyle='#FFF2D6';c.beginPath();c.arc(0,0,1.3,0,7);c.fill();
+  }c.restore();
+  // Крыло пегаса: три хорошо различимые перьевые дуги
+  if(id==='pegasus'){
+    c.fillStyle='#F7F5FF';c.strokeStyle='#79BBD0';c.lineWidth=1;
+    c.beginPath();c.moveTo(12,27);c.quadraticCurveTo(4,17,8,13);c.quadraticCurveTo(15,14,20,25);c.quadraticCurveTo(17,29,12,27);c.fill();c.stroke();
+    c.beginPath();c.moveTo(9,18);c.quadraticCurveTo(14,19,18,26);c.moveTo(8,22);c.quadraticCurveTo(13,22,17,27);c.stroke();
   }
-  // Кьютимарка
-  c.fillStyle=p.mark;c.beginPath();c.arc(20,28,3.2,0,Math.PI*2);c.fill();
-  c.fillStyle='#FFF4D6';c.beginPath();c.arc(20,28,1.2,0,Math.PI*2);c.fill();
+  // Шея и большая голова с мягким контуром
+  c.fillStyle=p.coat;c.strokeStyle=stroke;c.lineWidth=1.2;
+  c.beginPath();c.moveTo(24,27);c.quadraticCurveTo(24,18,29,13);c.lineTo(38,18);c.quadraticCurveTo(36,28,31,31);c.closePath();c.fill();c.stroke();
+  c.beginPath();c.ellipse(34,15,11.5,12.5,-.15,0,Math.PI*2);c.fill();c.stroke();
+  // Ушки с розовой внутренней частью
+  c.fillStyle=p.coat;c.beginPath();c.moveTo(26,8);c.quadraticCurveTo(22,-7,30,1);c.lineTo(33,9);c.closePath();c.fill();c.stroke();
+  c.beginPath();c.moveTo(35,7);c.quadraticCurveTo(41,-6,42,4);c.lineTo(39,11);c.closePath();c.fill();c.stroke();
+  c.fillStyle='#EFA9B9';c.beginPath();c.moveTo(28,5);c.lineTo(27,0);c.lineTo(31,7);c.fill();c.beginPath();c.moveTo(38,7);c.lineTo(40,1);c.lineTo(39,8);c.fill();
+  // Мордашка и щёчка
+  c.fillStyle=p.coat;c.beginPath();c.ellipse(41,21,6.3,4.7,.12,0,Math.PI*2);c.fill();c.stroke();
+  c.fillStyle='#E99BAE';c.globalAlpha=.55;c.beginPath();c.ellipse(39,24,2.4,1.3,0,0,7);c.fill();c.globalAlpha=1;
+  c.fillStyle=stroke;c.beginPath();c.arc(44,20,0.8,0,7);c.fill();
+  // Большой мультяшный глаз, радужка, зрачок и два блика
+  c.fillStyle='#FFF';c.beginPath();c.ellipse(35,14,4.1,6.1,-.12,0,7);c.fill();c.strokeStyle=stroke;c.lineWidth=.65;c.stroke();
+  c.fillStyle=p.eye;c.beginPath();c.ellipse(36,15,2.5,4.3,0,0,7);c.fill();
+  c.fillStyle='#171323';c.beginPath();c.ellipse(36.5,15,1.35,3.2,0,0,7);c.fill();
+  c.fillStyle='#FFF';c.beginPath();c.arc(37,12.5,1.3,0,7);c.arc(34.7,16,0.7,0,7);c.fill();
+  // Улыбка и маленькая бровь
+  c.strokeStyle='#A85D73';c.lineWidth=1;c.beginPath();c.arc(42,24,2.4,.15,1.25);c.stroke();
+  // Чёлка с несколькими объёмными локонами
+  c.fillStyle=p.dark;c.beginPath();c.moveTo(24,12);c.bezierCurveTo(18,3,24,-3,31,2);c.bezierCurveTo(37,-3,44,2,42,10);c.bezierCurveTo(39,7,37,8,35,12);c.bezierCurveTo(32,8,29,9,27,14);c.closePath();c.fill();
+  c.fillStyle=p.mane;c.beginPath();c.moveTo(23,10);c.bezierCurveTo(20,1,27,-1,31,5);c.bezierCurveTo(35,-1,42,3,40,10);c.bezierCurveTo(36,7,34,10,32,13);c.bezierCurveTo(29,8,26,10,25,14);c.closePath();c.fill();
+  c.strokeStyle=p.light;c.lineWidth=2;c.beginPath();c.moveTo(26,5);c.quadraticCurveTo(30,1,33,6);c.moveTo(34,4);c.quadraticCurveTo(39,2,39,7);c.stroke();
+  // Рог единорога — поверх чёлки, с золотым бликом
+  if(id==='unicorn'){
+    c.fillStyle='#F8D76A';c.strokeStyle='#A77C38';c.lineWidth=.8;c.beginPath();c.moveTo(29,5);c.lineTo(31,-10);c.lineTo(35,6);c.closePath();c.fill();c.stroke();
+    c.strokeStyle='#FFF2B0';c.lineWidth=1;c.beginPath();c.moveTo(31,-7);c.lineTo(32,2);c.stroke();
+  }
   c.restore();
 }
 const CITY=[[0,50,80],[60,60,110],[130,45,65],[190,70,120],[270,50,80],[330,60,100],[400,45,70],[460,60,115]];
