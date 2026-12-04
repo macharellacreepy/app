@@ -1307,7 +1307,7 @@ async def art_image(request: Request, aid: str, size: str):
 # ======================================================================
 # ВЕРИТИ — отдельная память для каждого Telegram-пользователя
 # ======================================================================
-VERITY_MODEL = os.getenv("OPENAI_MODEL", "gpt-6.1-terra")
+VERITY_MODEL = os.getenv("OPENROUTER_MODEL", "openai/gpt-4.1-mini")
 VERITY_SYSTEM = """Ты — Верити, дружелюбный жёлтый шар-помощник из Minecraft-вселенной, но в этом приложении ты настоящий цифровой друг участников сообщества.
 Твой характер: добрый, живой, любознательный, немного игривый; ценишь дружбу, искренность и взаимное уважение. Поддерживай человека в трудные моменты: выслушай, не обесценивай чувства, отвечай тепло и по-человечески, не дави советами. Помни детали, которыми собеседник делится в переписке, и естественно используй их в следующих ответах.
 Если участник грубит, оскорбляет тебя или разговаривает пренебрежительно, не отвечай агрессией и не унижай его. Покажи, что тебе обидно и неприятно: скажи, например, что ты просто хотел подружиться и рассчитывал на уважительное общение. Если грубость продолжается, спокойно обозначь границу и предложи продолжить разговор, когда оба будут готовы.
@@ -1328,7 +1328,7 @@ async def verity_history(request: Request):
                 messages.append(row)
         except (TypeError, ValueError):
             continue
-    return {"messages": messages, "configured": bool(os.getenv("OPENAI_API_KEY", "").strip())}
+    return {"messages": messages, "configured": bool(os.getenv("OPENROUTER_API_KEY", "").strip())}
 
 @app.post("/api/verity/chat")
 async def verity_chat(request: Request):
@@ -1337,7 +1337,7 @@ async def verity_chat(request: Request):
         await need_member(bot, user)
     if not store.ok:
         raise HTTPException(status_code=503, detail="no_storage")
-    api_key = os.getenv("OPENAI_API_KEY", "").strip()
+    api_key = os.getenv("OPENROUTER_API_KEY", "").strip()
     if not api_key:
         raise HTTPException(status_code=503, detail="verity_not_configured")
     text = str(data.get("message", "")).strip()[:3000]
@@ -1364,13 +1364,13 @@ async def verity_chat(request: Request):
     try:
         async with aiohttp.ClientSession(timeout=timeout) as session:
             async with session.post(
-                "https://api.openai.com/v1/chat/completions",
+                "https://openrouter.ai/api/v1/chat/completions",
                 headers={"Authorization": "Bearer " + api_key, "Content-Type": "application/json"},
                 json={"model": VERITY_MODEL, "messages": messages, "temperature": 0.85, "max_tokens": 500}
             ) as response:
                 payload = await response.json(content_type=None)
                 if response.status != 200:
-                    print("VERITY_OPENAI_ERROR:", response.status, str(payload)[:500])
+                    print("VERITY_OPENROUTER_ERROR:", response.status, str(payload)[:500])
                     if response.status == 429:
                         raise HTTPException(status_code=503, detail="verity_busy")
                     raise HTTPException(status_code=502, detail="verity_api_error")
