@@ -1407,6 +1407,20 @@ FIC_ID = re.compile(r"^[A-Za-z0-9_-]{8,20}$")
 FIC_PAGE = 20
 
 
+async def ensure_fanfic_chapters(fic_id, record):
+    """Мягкая миграция старых фанфиков: прежний текст становится первой главой."""
+    ids = await store.cmd("ZRANGE", f"fic:{fic_id}:chapters", 0, -1) or []
+    if ids:
+        return ids
+    if record.get("body"):
+        await store.pipe([
+            ["HSET", f"fic:{fic_id}:chapter:1", "title", "Глава 1", "body", record.get("body", ""), "ts", record.get("ts", int(time.time()))],
+            ["ZADD", f"fic:{fic_id}:chapters", "NX", 1, "1"],
+        ])
+        return ["1"]
+    return []
+
+
 @app.post("/api/fanfics/list")
 async def fanfics_list(request: Request):
     user, data = await auth(request)
@@ -1420,28 +1434,19 @@ async def fanfics_list(request: Request):
     more = len(ids) > FIC_PAGE
     ids = ids[:FIC_PAGE]
     items = []
-    if ids:
-        commands = []
-        for fic_id in ids:
-            commands.extend([
-                ["HGETALL", f"fic:{fic_id}"],
-                ["ZCARD", f"fic:{fic_id}:comments"],
-            ])
-        results = await store.pipe(commands)
-        for i, fic_id in enumerate(ids):
-            record = to_dict(results[i * 2])
-            if not record:
-                continue
-            author = str(record.get("uid", ""))
-            items.append({
-                "id": fic_id, "uid": author,
-                "name": record.get("name", ""),
-                "title": record.get("title", ""),
-                "body": record.get("body", ""),
-                "ts": int(record.get("ts", 0)),
-                "comments": int(results[i * 2 + 1] or 0),
-                "can_delete": author == str(user["id"]),
-            })
+    for fic_id in ids:
+        record = to_dict(await store.cmd("HGETALL", f"fic:{fic_id}"))
+        if not record:
+            continue
+        chapter_ids = await ensure_fanfic_chapters(fic_id, record)
+        author = str(record.get("uid", ""))
+        items.append({
+            "id": fic_id, "uid": author, "name": record.get("name", ""),
+            "title": record.get("title", ""), "ts": int(record.get("ts", 0)),
+            "chapters": len(chapter_ids),
+            "can_edit": author == str(user["id"]),
+            "can_delete": author == str(user["id"]),
+        })
     return {"items": items, "more": more, "next": offset + FIC_PAGE}
 
 
@@ -1452,13 +1457,16 @@ async def fanfics_create(request: Request):
         await need_member(bot, user)
     title = str(data.get("title", "")).strip()[:120]
     body = str(data.get("body", "")).strip()[:20000]
+    chapter_title = str(data.get("chapter_title", "Глава 1")).strip()[:120] or "Глава 1"
     if len(title) < 2 or len(body) < 10:
         raise HTTPException(status_code=400, detail="short_fanfic")
     fic_id = secrets.token_urlsafe(9)
     ts = int(time.time())
     await store.pipe([
         ["HSET", f"fic:{fic_id}", "uid", user["id"], "name", user_name(user),
-         "title", title, "body", body, "ts", ts],
+         "title", title, "ts", ts],
+        ["HSET", f"fic:{fic_id}:chapter:1", "title", chapter_title, "body", body, "ts", ts],
+        ["ZADD", f"fic:{fic_id}:chapters", 1, "1"],
         ["ZADD", "fic:all", int(time.time() * 1000), fic_id],
     ])
     return {"ok": True, "id": fic_id}
@@ -1475,27 +1483,138 @@ async def fanfics_detail(request: Request):
     record = to_dict(await store.cmd("HGETALL", f"fic:{fic_id}"))
     if not record:
         raise HTTPException(status_code=404, detail="not_found")
-    comment_ids = await store.cmd("ZREVRANGE", f"fic:{fic_id}:comments", 0, 99) or []
-    comments = []
-    if comment_ids:
-        rows = await store.pipe([
-            ["HGETALL", f"fic:{fic_id}:comment:{comment_id}"]
-            for comment_id in comment_ids
-        ])
-        for row in rows:
-            comment = to_dict(row)
-            if comment:
-                comments.append(comment)
+    chapter_ids = await ensure_fanfic_chapters(fic_id, record)
+    chapters = []
+    for cid in chapter_ids:
+        ch = to_dict(await store.cmd("HGETALL", f"fic:{fic_id}:chapter:{cid}"))
+        if ch:
+            chapters.append({"id": str(cid), "title": ch.get("title", "Глава"), "ts": int(ch.get("ts", 0))})
     author = str(record.get("uid", ""))
-    return {
-        "item": {
-            "id": fic_id, "uid": author, "name": record.get("name", ""),
-            "title": record.get("title", ""), "body": record.get("body", ""),
-            "ts": int(record.get("ts", 0)),
-            "can_delete": author == str(user["id"]),
-        },
-        "comments": comments,
-    }
+    return {"item": {
+        "id": fic_id, "uid": author, "name": record.get("name", ""),
+        "title": record.get("title", ""), "ts": int(record.get("ts", 0)),
+        "can_edit": author == str(user["id"]), "can_delete": author == str(user["id"]),
+    }, "chapters": chapters}
+
+
+@app.post("/api/fanfics/edit")
+async def fanfics_edit(request: Request):
+    user, data = await auth(request)
+    async with create_bot() as bot:
+        await need_member(bot, user)
+    fic_id = str(data.get("id", ""))
+    title = str(data.get("title", "")).strip()[:120]
+    if not FIC_ID.fullmatch(fic_id) or len(title) < 2:
+        raise HTTPException(status_code=400, detail="bad_fanfic")
+    record = to_dict(await store.cmd("HGETALL", f"fic:{fic_id}"))
+    if not record:
+        raise HTTPException(status_code=404, detail="not_found")
+    if str(record.get("uid", "")) != str(user["id"]):
+        raise HTTPException(status_code=403, detail="forbidden")
+    await store.cmd("HSET", f"fic:{fic_id}", "title", title)
+    return {"ok": True}
+
+
+@app.post("/api/fanfics/chapter")
+async def fanfics_chapter(request: Request):
+    user, data = await auth(request)
+    async with create_bot() as bot:
+        await need_member(bot, user)
+    fic_id = str(data.get("id", ""))
+    chapter_id = str(data.get("chapter_id", ""))
+    if not FIC_ID.fullmatch(fic_id) or not chapter_id.isdigit():
+        raise HTTPException(status_code=400, detail="bad_id")
+    record = to_dict(await store.cmd("HGETALL", f"fic:{fic_id}"))
+    if not record:
+        raise HTTPException(status_code=404, detail="not_found")
+    chapter_ids = await ensure_fanfic_chapters(fic_id, record)
+    if chapter_id not in chapter_ids:
+        raise HTTPException(status_code=404, detail="chapter_not_found")
+    chapter = to_dict(await store.cmd("HGETALL", f"fic:{fic_id}:chapter:{chapter_id}"))
+    comment_ids = await store.cmd("ZREVRANGE", f"fic:{fic_id}:chapter:{chapter_id}:comments", 0, 99) or []
+    comments = []
+    if chapter_id == "1":
+        legacy_ids = await store.cmd("ZREVRANGE", f"fic:{fic_id}:comments", 0, 99) or []
+        comment_ids = list(dict.fromkeys(comment_ids + ["legacy:" + x for x in legacy_ids]))[:100]
+    for comment_id in comment_ids:
+        legacy = comment_id.startswith("legacy:")
+        actual_id = comment_id[7:] if legacy else comment_id
+        key = f"fic:{fic_id}:comment:{actual_id}" if legacy else f"fic:{fic_id}:chapter:{chapter_id}:comment:{actual_id}"
+        row = to_dict(await store.cmd("HGETALL", key))
+        if row:
+            comments.append(row)
+    owner = str(record.get("uid", "")) == str(user["id"])
+    return {"chapter": {"id": chapter_id, "title": chapter.get("title", ""), "body": chapter.get("body", "")},
+            "comments": comments, "can_edit": owner}
+
+
+@app.post("/api/fanfics/chapter/create")
+async def fanfics_chapter_create(request: Request):
+    user, data = await auth(request)
+    async with create_bot() as bot:
+        await need_member(bot, user)
+    fic_id = str(data.get("id", ""))
+    title = str(data.get("title", "")).strip()[:120]
+    body = str(data.get("body", "")).strip()[:20000]
+    if not FIC_ID.fullmatch(fic_id) or len(title) < 1 or len(body) < 10:
+        raise HTTPException(status_code=400, detail="bad_chapter")
+    record = to_dict(await store.cmd("HGETALL", f"fic:{fic_id}"))
+    if not record:
+        raise HTTPException(status_code=404, detail="not_found")
+    if str(record.get("uid", "")) != str(user["id"]):
+        raise HTTPException(status_code=403, detail="forbidden")
+    ids = await ensure_fanfic_chapters(fic_id, record)
+    chapter_id = str(max([int(x) for x in ids if str(x).isdigit()] or [0]) + 1)
+    ts = int(time.time())
+    await store.pipe([
+        ["HSET", f"fic:{fic_id}:chapter:{chapter_id}", "title", title, "body", body, "ts", ts],
+        ["ZADD", f"fic:{fic_id}:chapters", int(chapter_id), chapter_id],
+    ])
+    return {"ok": True, "chapter_id": chapter_id}
+
+
+@app.post("/api/fanfics/chapter/edit")
+async def fanfics_chapter_edit(request: Request):
+    user, data = await auth(request)
+    async with create_bot() as bot:
+        await need_member(bot, user)
+    fic_id, chapter_id = str(data.get("id", "")), str(data.get("chapter_id", ""))
+    title, body = str(data.get("title", "")).strip()[:120], str(data.get("body", "")).strip()[:20000]
+    if not FIC_ID.fullmatch(fic_id) or not chapter_id.isdigit() or not title or len(body) < 10:
+        raise HTTPException(status_code=400, detail="bad_chapter")
+    record = to_dict(await store.cmd("HGETALL", f"fic:{fic_id}"))
+    if not record:
+        raise HTTPException(status_code=404, detail="not_found")
+    if str(record.get("uid", "")) != str(user["id"]):
+        raise HTTPException(status_code=403, detail="forbidden")
+    if not await store.cmd("EXISTS", f"fic:{fic_id}:chapter:{chapter_id}"):
+        raise HTTPException(status_code=404, detail="chapter_not_found")
+    await store.cmd("HSET", f"fic:{fic_id}:chapter:{chapter_id}", "title", title, "body", body)
+    return {"ok": True}
+
+
+@app.post("/api/fanfics/chapter/comment")
+async def fanfics_chapter_comment(request: Request):
+    user, data = await auth(request)
+    async with create_bot() as bot:
+        await need_member(bot, user)
+    fic_id, chapter_id = str(data.get("id", "")), str(data.get("chapter_id", ""))
+    body = str(data.get("body", "")).strip()[:1500]
+    if not FIC_ID.fullmatch(fic_id) or not chapter_id.isdigit() or not body:
+        raise HTTPException(status_code=400, detail="bad_comment")
+    if not await store.cmd("EXISTS", f"fic:{fic_id}:chapter:{chapter_id}"):
+        raise HTTPException(status_code=404, detail="chapter_not_found")
+    comment_id = secrets.token_urlsafe(8)
+    comment = {"id": comment_id, "uid": str(user["id"]), "name": user_name(user),
+               "body": body, "ts": int(time.time())}
+    flat = []
+    for key, value in comment.items():
+        flat.extend([key, value])
+    await store.pipe([
+        ["HSET", f"fic:{fic_id}:chapter:{chapter_id}:comment:{comment_id}", *flat],
+        ["ZADD", f"fic:{fic_id}:chapter:{chapter_id}:comments", int(time.time() * 1000), comment_id],
+    ])
+    return {"ok": True, "comment": comment}
 
 
 @app.post("/api/fanfics/comment")
