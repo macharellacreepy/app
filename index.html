@@ -213,6 +213,7 @@ function fail(e, tab) {
 
 function show(tab) {
   S.tab = tab;
+  try { localStorage.setItem('app:lastTab', tab); } catch (e) {}
   if (tab === 'roulette') return showRoulette();
   if (tab === 'game') return showGame();
   if (tab === 'leaders') return showLeaders();
@@ -234,7 +235,12 @@ async function start() {
     S.app = S.cfg.application;
     return S.app ? sentView() : joinView();
   }
-  show(S.cfg.role === 'admin' ? 'roulette' : 'game');
+  const allowedTabs = S.cfg.role === 'admin'
+    ? ['roulette', 'game', 'leaders', 'gallery', 'fanfics', 'verity']
+    : ['game', 'leaders', 'gallery', 'fanfics', 'verity'];
+  let lastTab = '';
+  try { lastTab = localStorage.getItem('app:lastTab') || ''; } catch (e) {}
+  show(allowedTabs.includes(lastTab) ? lastTab : 'game');
 }
 
 /* ---------- ВСТУПЛЕНИЕ: анкета ---------- */
@@ -708,7 +714,7 @@ function verityView() {
     } catch(e) {
       VT.messages.pop(); VT.messages.pop();
       verityView();
-      toast(e.code==='verity_not_configured'?'Верити пока не подключён':e.code==='too_fast'?'Подожди секунду': 'Верити не смог ответить. Попробуй ещё раз.');
+      toast(e.code==='verity_not_configured'?'Верити пока не подключён':e.code==='verity_busy'?'Бесплатные модели заняты. Попробуй через несколько секунд.':e.code==='verity_api_error'?'OpenRouter временно не дал ответ. Попробуй ещё раз.':'Не удалось отправить сообщение. Попробуй ещё раз.');
     } finally { VT.busy=false; }
   }
   send.onclick=submit;
