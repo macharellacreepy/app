@@ -603,6 +603,7 @@ async function showVerity() {
   loading('verity');
   try {
     const d = await api('/api/verity/history');
+    if (!d.configured) return veritySetupView();
     VT.messages = d.messages || [];
     verityView();
   } catch (e) {
