@@ -1251,13 +1251,16 @@ async def gallery_delete(request: Request):
     if role != "admin" and author != uid:
         raise HTTPException(status_code=403, detail="forbidden")
 
-    pathname = h.get("full")
-    if not pathname:
+    paths = list(dict.fromkeys(
+        path for path in (h.get("full"), h.get("thumb")) if path
+    ))
+    if not paths:
         raise HTTPException(status_code=404, detail="not_found")
 
     try:
-        await blob_sdk.delete_blob(pathname)
-    except Exception:
+        await blob_sdk.delete_blob(paths)
+    except Exception as e:
+        print("BLOB_DELETE_ERROR:", type(e).__name__, repr(e))
         raise HTTPException(status_code=502, detail="blob_delete_failed")
 
     await store.pipe([
