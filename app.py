@@ -1689,17 +1689,34 @@ async def verity_chat(request: Request):
     timeout = aiohttp.ClientTimeout(total=40)
     try:
         async with aiohttp.ClientSession(timeout=timeout) as session:
-            async with session.post(
-                "https://openrouter.ai/api/v1/chat/completions",
-                headers={"Authorization": "Bearer " + api_key, "Content-Type": "application/json"},
-                json={"model": VERITY_MODEL, "messages": messages, "temperature": 0.85, "max_tokens": 500}
-            ) as response:
-                payload = await response.json(content_type=None)
-                if response.status != 200:
-                    print("VERITY_OPENROUTER_ERROR:", response.status, str(payload)[:500])
-                    if response.status == 429:
-                        raise HTTPException(status_code=503, detail="verity_busy")
-                    raise HTTPException(status_code=502, detail="verity_api_error")
+            payload = None
+            last_status = None
+            for attempt in range(3):
+                try:
+                    async with session.post(
+                        "https://openrouter.ai/api/v1/chat/completions",
+                        headers={"Authorization": "Bearer " + api_key, "Content-Type": "application/json"},
+                        json={"model": VERITY_MODEL, "messages": messages, "temperature": 0.85, "max_tokens": 500}
+                    ) as response:
+                        current_payload = await response.json(content_type=None)
+                        if response.status == 200:
+                            payload = current_payload
+                            break
+                        last_status = response.status
+                        print("VERITY_OPENROUTER_ERROR:", response.status, str(current_payload)[:500])
+                        # Бесплатные модели иногда перегружены. Повторяем только временные ошибки.
+                        if response.status not in (429, 500, 502, 503, 504):
+                            break
+                except (aiohttp.ClientError, asyncio.TimeoutError) as e:
+                    print("VERITY_RETRY_ERROR:", type(e).__name__)
+                    if attempt == 2:
+                        raise
+                if attempt < 2:
+                    await asyncio.sleep(0.8 * (attempt + 1))
+            if payload is None:
+                if last_status == 429:
+                    raise HTTPException(status_code=503, detail="verity_busy")
+                raise HTTPException(status_code=502, detail="verity_api_error")
         answer = payload["choices"][0]["message"]["content"].strip()
         if not answer:
             raise ValueError("empty_response")
