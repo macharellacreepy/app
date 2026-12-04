@@ -611,7 +611,7 @@ async def decide(call: CallbackQuery, bot: Bot):
 
         verdict = f"Отклонено: {who}"
 
-    if store.ok:
+    if store.ok and action == "no":
         try:
             await store.cmd("DEL", f"apply:{uid}")
         except HTTPException:
@@ -637,12 +637,27 @@ async def count_message(message: Message):
         # Новые участники и ушедшие: обновляем список участников
         if message.new_chat_members:
             cmds = []
+            joined = []
             for u in message.new_chat_members:
                 if not u.is_bot:
+                    joined.append(u)
                     cmds.append(["SADD", "roster", u.id])
                     cmds.append(["HSET", "names", u.id, short_name(u.first_name, u.last_name)])
             if cmds:
                 await store.pipe(cmds)
+
+            # Занимаем выбранную роль только после фактического вступления в чат.
+            for u in joined:
+                raw = await store.cmd("GET", f"apply:{u.id}")
+                if raw:
+                    try:
+                        rec = json.loads(raw)
+                        chosen = str(rec.get("role", "")).strip()
+                        if chosen in ROLES:
+                            await store.cmd("SADD", "roles:occupied", chosen)
+                    except (ValueError, TypeError):
+                        pass
+                    await store.cmd("DEL", f"apply:{u.id}")
             return
 
         if message.left_chat_member:
@@ -695,6 +710,7 @@ async def api_me(request: Request):
 
     storage = store.ok
     application = None
+    role_groups = ROLE_GROUPS
 
     if storage:
         try:
@@ -703,10 +719,22 @@ async def api_me(request: Request):
                 cmds.append(["GET", f"apply:{uid}"])
             else:
                 cmds.append(["SADD", "roster", uid])
+            cmds.append(["SMEMBERS", "roles:occupied"])
             res = await store.pipe(cmds)
             if role == "newbie" and res[1]:
                 rec = json.loads(res[1])
                 application = {"role": rec.get("role"), "wish": rec.get("wish", "")}
+            occupied = set(res[2] or [])
+            role_groups = [
+                {
+                    "title": group["title"],
+                    "roles": [
+                        {**item, "status": "🎉"} if item["name"] in occupied else item
+                        for item in group["roles"]
+                    ],
+                }
+                for group in ROLE_GROUPS
+            ]
         except (HTTPException, ValueError):
             storage = False
 
@@ -715,7 +743,7 @@ async def api_me(request: Request):
         "id": uid,
         "name": name,
         "roles": ROLES,
-        "role_groups": ROLE_GROUPS,
+        "role_groups": role_groups,
         "rules": RULES,
         "storage": storage,
         "threshold": MIN_MESSAGES,
@@ -738,6 +766,15 @@ async def api_apply(request: Request):
 
         if not chosen or (not custom_role and chosen not in ROLES):
             raise HTTPException(status_code=400, detail="bad_role")
+
+        if not custom_role and store.ok:
+            occupied = set(await store.cmd("SMEMBERS", "roles:occupied") or [])
+            role_status = next(
+                (item.get("status", "") for group in ROLE_GROUPS for item in group["roles"] if item["name"] == chosen),
+                ""
+            )
+            if chosen in occupied or role_status in ("🎄", "🎉", "🎊"):
+                raise HTTPException(status_code=400, detail="role_unavailable")
 
         wish_raw = str(data.get("wish", ""))[:500]
         wish = html.escape(wish_raw)
