@@ -62,8 +62,10 @@ RULES = [
 ]
 
 # Игра: персонажи (цена в монетах) и прокачка прыжка
-CHARS = {"cat": 0, "robot": 100, "fox": 300}
+CHARS = {"earth": 0, "unicorn": 350, "pegasus": 500}
 JUMP_MAX = 5
+UPGRADE_MAX = 5
+UPGRADE_COSTS = {"jump": [60, 100, 160, 240, 340], "shield": [80, 130, 200, 290, 400], "magnet": [70, 120, 190, 280, 390]}
 
 TZ = timezone(timedelta(hours=3))  # Крым живёт по московскому времени
 SYSTEM_IDS = {777000, 1087968824, 136817688}  # служебные аккаунты Telegram
@@ -835,24 +837,31 @@ async def roulette_confirm(request: Request):
 # ======================================================================
 def parse_player(flat):
     d = to_dict(flat)
-    owned = [x for x in (d.get("owned") or "cat").split(",") if x in CHARS]
-    if "cat" not in owned:
-        owned.insert(0, "cat")
-    char = d.get("char", "cat")
+    owned = [x for x in (d.get("owned") or "earth").split(",") if x in CHARS]
+    if "earth" not in owned:
+        owned.insert(0, "earth")
+    char = d.get("char", "earth")
     if char not in owned:
-        char = "cat"
+        char = "earth"
     return {
         "coins": int(d.get("coins", 0)),
         "life": int(d.get("life", 0)),
         "char": char,
         "owned": owned,
         "jump": min(JUMP_MAX, int(d.get("jump", 0))),
+        "shield": min(UPGRADE_MAX, int(d.get("shield", 0))),
+        "magnet": min(UPGRADE_MAX, int(d.get("magnet", 0))),
         "best": int(d.get("best", 0)),
     }
 
 
+def upgrade_cost(kind, level):
+    costs = UPGRADE_COSTS.get(kind, [])
+    return costs[level] if level < min(UPGRADE_MAX, len(costs)) else None
+
+
 def jump_cost(level):
-    return 50 * (level + 1) if level < JUMP_MAX else None
+    return upgrade_cost("jump", level)
 
 
 def player_view(p):
@@ -865,6 +874,12 @@ def player_view(p):
         "jump": p["jump"],
         "jump_max": JUMP_MAX,
         "jump_cost": jump_cost(p["jump"]),
+        "shield": p["shield"],
+        "shield_max": UPGRADE_MAX,
+        "shield_cost": upgrade_cost("shield", p["shield"]),
+        "magnet": p["magnet"],
+        "magnet_max": UPGRADE_MAX,
+        "magnet_cost": upgrade_cost("magnet", p["magnet"]),
         "best": p["best"],
         "chars": [{"id": k, "price": v} for k, v in CHARS.items()],
     }
@@ -954,15 +969,16 @@ async def game_action(request: Request):
             ["HSET", key, "owned", ",".join(p["owned"] + [item]), "char", item],
         ])
 
-    elif kind == "upgrade_jump":
-        cost = jump_cost(p["jump"])
+    elif kind in ("upgrade_jump", "upgrade_shield", "upgrade_magnet"):
+        stat = kind.replace("upgrade_", "")
+        cost = upgrade_cost(stat, p[stat])
         if cost is None:
             raise HTTPException(status_code=400, detail="max_level")
         if p["coins"] < cost:
             raise HTTPException(status_code=400, detail="no_coins")
         await store.pipe([
             ["HINCRBY", key, "coins", -cost],
-            ["HINCRBY", key, "jump", 1],
+            ["HINCRBY", key, stat, 1],
         ])
 
     else:
