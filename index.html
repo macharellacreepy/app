@@ -647,7 +647,7 @@ function verityView() {
   };
 }
 
-/* ---------- ФАНФИКИ ---------- */
+/* ---------- ФАНФИКИ И ГЛАВЫ ---------- */
 const FF = { items: [], more: false, next: 0 };
 async function showFanfics() {
   loading('fanfics');
@@ -660,16 +660,15 @@ async function showFanfics() {
 function fanficsView() {
   const cards = FF.items.map(f =>
     '<article class="fic-card">' +
-      '<div class="row"><div class="sub">' + esc(f.name) + '</div><div class="sub">' + new Date(f.ts * 1000).toLocaleDateString('ru-RU') + '</div></div>' +
       '<div class="fic-title">' + esc(f.title) + '</div>' +
-      '<div class="fic-preview">' + esc(f.body.slice(0, 220)) + (f.body.length > 220 ? '…' : '') + '</div>' +
-      '<div class="fic-actions"><button type="button" class="btn sm" data-fic-open="' + esc(f.id) + '">Читать · комментарии (' + f.comments + ')</button>' +
+      '<div class="row"><div class="sub">Автор: ' + esc(f.name) + '</div><div class="sub">' + f.chapters + ' гл.</div></div>' +
+      '<div class="fic-actions"><button type="button" class="btn sm" data-fic-open="' + esc(f.id) + '">Открыть главы</button>' +
       (f.can_delete ? '<button type="button" class="btn ghost" data-fic-delete="' + esc(f.id) + '">Удалить</button>' : '') + '</div>' +
     '</article>'
   ).join('');
   mount('<div class="page">' +
     '<div class="row"><div><div class="sub">Истории участников чата</div><h1>Фанфики</h1></div><button type="button" class="btn sm" id="newfic" style="width:auto;padding:0 16px">＋ Написать</button></div>' +
-    '<div class="note mt2">Публикуй свои истории, читай работы других участников и оставляй комментарии.</div>' +
+    '<div class="note mt2">Выбери историю, чтобы открыть список глав. У каждой главы — собственные комментарии.</div>' +
     '<div class="stack mt">' + (cards || '<div class="card note" style="text-align:center">Пока нет фанфиков. Стань первым автором!</div>') + '</div>' +
     (FF.more ? '<button type="button" class="btn out mt" id="morefic">Показать ещё</button>' : '') +
     '</div>', 'fanfics');
@@ -689,51 +688,106 @@ function createFanficModal() {
   const m = document.createElement('div'); m.className = 'modal';
   m.innerHTML = '<div class="box"><h2>Новый фанфик</h2>' +
     '<input type="text" id="fic-title" maxlength="120" placeholder="Название истории">' +
-    '<textarea class="fic-textarea" id="fic-body" maxlength="20000" placeholder="Начни писать здесь…"></textarea>' +
+    '<input type="text" id="fic-chapter-title" maxlength="120" placeholder="Название первой главы" value="Глава 1">' +
+    '<textarea class="fic-textarea" id="fic-body" maxlength="20000" placeholder="Текст первой главы…"></textarea>' +
     '<button type="button" class="btn" id="fic-publish">Опубликовать</button><button type="button" class="btn ghost" id="fic-cancel">Отмена</button></div>';
   document.body.appendChild(m);
   $('#fic-cancel', m).onclick = () => m.remove();
   $('#fic-publish', m).onclick = async () => {
-    const b = $('#fic-publish', m), title = $('#fic-title', m).value.trim(), body = $('#fic-body', m).value.trim();
+    const b = $('#fic-publish', m), title = $('#fic-title', m).value.trim(),
+      chapter_title = $('#fic-chapter-title', m).value.trim(), body = $('#fic-body', m).value.trim();
     if (title.length < 2 || body.length < 10) return toast('Добавь название и текст (от 10 символов)');
     if (b.dataset.busy) return; b.dataset.busy = '1'; b.textContent = 'Публикую…';
-    try { await api('/api/fanfics/create', { title, body }); m.remove(); toast('Фанфик опубликован'); showFanfics(); }
+    try { await api('/api/fanfics/create', { title, chapter_title, body }); m.remove(); toast('Фанфик опубликован'); showFanfics(); }
     catch (e) { toast('Не получилось опубликовать: ' + (e.code || 'ошибка')); delete b.dataset.busy; b.textContent = 'Опубликовать'; }
   };
 }
 async function openFanfic(id) {
   try {
     const d = await api('/api/fanfics/detail', { id });
-    fanficDetailView(d.item, d.comments);
+    fanficDetailView(d.item, d.chapters);
   } catch (e) { toast('Не получилось открыть фанфик'); }
 }
-function fanficDetailView(f, comments) {
+function fanficDetailView(f, chapters) {
+  const chapterHtml = chapters.map((ch, i) =>
+    '<button type="button" class="fic-card" style="width:100%;text-align:left" data-chapter="' + esc(ch.id) + '">' +
+      '<div class="row"><b>' + esc(ch.title) + '</b><span class="sub">Глава ' + (i + 1) + '　›</span></div>' +
+    '</button>'
+  ).join('');
+  mount('<div class="page"><button type="button" class="btn ghost" id="backfic" style="width:auto;padding:0">← Ко всем фанфикам</button>' +
+    '<div class="sub mt2">Автор: ' + esc(f.name) + '</div><h1>' + esc(f.title) + '</h1>' +
+    (f.can_edit ? '<div class="fic-actions mt"><button type="button" class="btn sm" id="editfictitle">Изменить название</button><button type="button" class="btn sm" id="addchapter">＋ Добавить главу</button></div>' : '') +
+    '<div class="lbl mt2">Главы · ' + chapters.length + '</div>' +
+    '<div class="stack mt">' + (chapterHtml || '<div class="note">Глав пока нет.</div>') + '</div>' +
+    (f.can_delete ? '<button type="button" class="btn ghost mt" id="deletefic" style="color:var(--pink)">Удалить мой фанфик</button>' : '') +
+    '</div>', 'fanfics');
+  $('#backfic').onclick = showFanfics;
+  $app.querySelectorAll('[data-chapter]').forEach(b => b.onclick = () => openFanficChapter(f, b.dataset.chapter));
+  const edit = $('#editfictitle');
+  if (edit) edit.onclick = () => editFanficTitle(f);
+  const add = $('#addchapter');
+  if (add) add.onclick = () => chapterModal(f, null);
+  const del = $('#deletefic'); if (del) del.onclick = () => deleteFanfic(f.id);
+}
+function editFanficTitle(f) {
+  const title = prompt('Новое название фанфика:', f.title);
+  if (!title || title.trim().length < 2) return;
+  api('/api/fanfics/edit', { id: f.id, title: title.trim() })
+    .then(() => { toast('Название изменено'); openFanfic(f.id); })
+    .catch(e => toast(e.status === 403 ? 'Можно редактировать только свой фанфик' : 'Не получилось изменить'));
+}
+function chapterModal(f, chapter) {
+  const m = document.createElement('div'); m.className = 'modal';
+  m.innerHTML = '<div class="box"><h2>' + (chapter ? 'Редактировать главу' : 'Новая глава') + '</h2>' +
+    '<input type="text" id="chapter-title" maxlength="120" placeholder="Название главы" value="' + (chapter ? esc(chapter.title) : '') + '">' +
+    '<textarea class="fic-textarea" id="chapter-body" maxlength="20000" placeholder="Текст главы…">' + (chapter ? esc(chapter.body) : '') + '</textarea>' +
+    '<button type="button" class="btn" id="savechapter">Сохранить</button><button type="button" class="btn ghost" id="cancelchapter">Отмена</button></div>';
+  document.body.appendChild(m);
+  $('#cancelchapter', m).onclick = () => m.remove();
+  $('#savechapter', m).onclick = async () => {
+    const b = $('#savechapter', m), title = $('#chapter-title', m).value.trim(), body = $('#chapter-body', m).value.trim();
+    if (!title || body.length < 10) return toast('Укажи название и текст главы (от 10 символов)');
+    if (b.dataset.busy) return; b.dataset.busy = '1'; b.textContent = 'Сохраняю…';
+    try {
+      if (chapter) await api('/api/fanfics/chapter/edit', { id: f.id, chapter_id: chapter.id, title, body });
+      else await api('/api/fanfics/chapter/create', { id: f.id, title, body });
+      m.remove(); toast(chapter ? 'Глава обновлена' : 'Глава добавлена'); openFanfic(f.id);
+    } catch (e) { toast(e.status === 403 ? 'Можно редактировать только свой фанфик' : 'Не получилось сохранить главу'); delete b.dataset.busy; b.textContent = 'Сохранить'; }
+  };
+}
+async function openFanficChapter(f, chapterId) {
+  try {
+    const d = await api('/api/fanfics/chapter', { id: f.id, chapter_id: chapterId });
+    fanficChapterView(f, d.chapter, d.comments, d.can_edit);
+  } catch (e) { toast('Не получилось открыть главу'); }
+}
+function fanficChapterView(f, chapter, comments, canEdit) {
   const commentHtml = comments.map(c =>
     '<div class="fic-comment"><div class="meta">' + esc(c.name) + ' · ' + new Date(Number(c.ts) * 1000).toLocaleString('ru-RU') + '</div>' +
     '<div style="font-size:14px;line-height:1.5;white-space:pre-wrap">' + esc(c.body) + '</div></div>'
   ).join('');
-  mount('<div class="page"><button type="button" class="btn ghost" id="backfic" style="width:auto;padding:0">← К фанфикам</button>' +
-    '<div class="sub mt2">' + esc(f.name) + ' · ' + new Date(f.ts * 1000).toLocaleDateString('ru-RU') + '</div><h1>' + esc(f.title) + '</h1>' +
-    '<div class="card fic-body mt2">' + esc(f.body) + '</div>' +
-    (f.can_delete ? '<button type="button" class="btn ghost" id="deletefic" style="color:var(--pink)">Удалить мой фанфик</button>' : '') +
-    '<div class="lbl">Комментарии · ' + comments.length + '</div>' +
+  mount('<div class="page"><button type="button" class="btn ghost" id="backchapters" style="width:auto;padding:0">← К главам</button>' +
+    '<div class="sub mt2">' + esc(f.title) + ' · Автор: ' + esc(f.name) + '</div><h1>' + esc(chapter.title) + '</h1>' +
+    (canEdit ? '<button type="button" class="btn sm mt" id="editchapter">Редактировать главу</button>' : '') +
+    '<div class="card fic-body mt2">' + esc(chapter.body) + '</div>' +
+    '<div class="lbl mt2">Комментарии к главе · ' + comments.length + '</div>' +
     '<div class="stack" id="fic-comments">' + (commentHtml || '<div class="note">Комментариев пока нет. Будь первым!</div>') + '</div>' +
-    '<div class="stack mt2"><textarea id="fic-comment-text" rows="3" maxlength="1500" placeholder="Написать комментарий…"></textarea><button type="button" class="btn sm" id="sendficcomment">Отправить комментарий</button></div></div>', 'fanfics');
-  $('#backfic').onclick = showFanfics;
-  const del = $('#deletefic'); if (del) del.onclick = () => deleteFanfic(f.id);
+    '<div class="stack mt2"><textarea id="fic-comment-text" rows="3" maxlength="1500" placeholder="Написать комментарий к этой главе…"></textarea><button type="button" class="btn sm" id="sendficcomment">Отправить комментарий</button></div></div>', 'fanfics');
+  $('#backchapters').onclick = () => openFanfic(f.id);
+  const edit = $('#editchapter'); if (edit) edit.onclick = () => chapterModal(f, chapter);
   $('#sendficcomment').onclick = async () => {
     const b = $('#sendficcomment'), field = $('#fic-comment-text'), body = field.value.trim();
     if (!body) return toast('Напиши комментарий');
     if (b.dataset.busy) return; b.dataset.busy = '1'; b.textContent = 'Отправляю…';
     try {
-      await api('/api/fanfics/comment', { id: f.id, body });
-      const d = await api('/api/fanfics/detail', { id: f.id });
-      fanficDetailView(d.item, d.comments);
+      await api('/api/fanfics/chapter/comment', { id: f.id, chapter_id: chapter.id, body });
+      const d = await api('/api/fanfics/chapter', { id: f.id, chapter_id: chapter.id });
+      fanficChapterView(f, d.chapter, d.comments, d.can_edit);
     } catch (e) { toast('Не получилось отправить комментарий'); delete b.dataset.busy; b.textContent = 'Отправить комментарий'; }
   };
 }
 async function deleteFanfic(id) {
-  if (!confirm('Удалить этот фанфик вместе с комментариями?')) return;
+  if (!confirm('Удалить этот фанфик вместе со всеми главами и комментариями?')) return;
   try { await api('/api/fanfics/delete', { id }); toast('Фанфик удалён'); showFanfics(); }
   catch (e) { toast(e.status === 403 ? 'Можно удалять только свои фанфики' : 'Не получилось удалить'); }
 }
