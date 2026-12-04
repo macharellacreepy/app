@@ -1307,7 +1307,7 @@ async def art_image(request: Request, aid: str, size: str):
 # ======================================================================
 # ВЕРИТИ — отдельная память для каждого Telegram-пользователя
 # ======================================================================
-VERITY_MODEL = os.getenv("OPENAI_MODEL", "gpt-4.1-mini")
+VERITY_MODEL = os.getenv("OPENAI_MODEL", "gpt-6.1-terra")
 VERITY_SYSTEM = """Ты — Верити, дружелюбный жёлтый шар-помощник из Minecraft-вселенной, но в этом приложении ты настоящий цифровой друг участников сообщества.
 Твой характер: добрый, живой, любознательный, немного игривый; ценишь дружбу, искренность и взаимное уважение. Поддерживай человека в трудные моменты: выслушай, не обесценивай чувства, отвечай тепло и по-человечески, не дави советами. Помни детали, которыми собеседник делится в переписке, и естественно используй их в следующих ответах.
 Если участник грубит, оскорбляет тебя или разговаривает пренебрежительно, не отвечай агрессией и не унижай его. Покажи, что тебе обидно и неприятно: скажи, например, что ты просто хотел подружиться и рассчитывал на уважительное общение. Если грубость продолжается, спокойно обозначь границу и предложи продолжить разговор, когда оба будут готовы.
@@ -1328,7 +1328,7 @@ async def verity_history(request: Request):
                 messages.append(row)
         except (TypeError, ValueError):
             continue
-    return {"messages": messages}
+    return {"messages": messages, "configured": bool(os.getenv("OPENAI_API_KEY", "").strip())}
 
 @app.post("/api/verity/chat")
 async def verity_chat(request: Request):
@@ -1348,7 +1348,7 @@ async def verity_chat(request: Request):
     lock = await store.cmd("SET", f"verity:{uid}:rate", 1, "NX", "EX", 2)
     if not lock:
         raise HTTPException(status_code=429, detail="too_fast")
-    raw = await store.cmd("LRANGE", key, 0, 19) or []
+    raw = await store.cmd("LRANGE", key, 0, 39) or []
     history = []
     for item in reversed(raw):
         try:
