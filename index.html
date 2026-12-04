@@ -111,6 +111,21 @@ textarea,input[type=text]{width:100%;background:var(--card);color:var(--text);bo
 .modal .box{width:100%;max-width:440px;display:flex;flex-direction:column;gap:12px}
 .modal img{width:100%;max-height:60vh;object-fit:contain;border-radius:16px;background:var(--card)}
 .toast{position:fixed;left:50%;bottom:calc(90px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--text);color:var(--ink);padding:10px 16px;border-radius:999px;font-size:14px;font-weight:800;z-index:60;max-width:90%;text-align:center}
+
+.verity-head{display:flex;align-items:center;gap:16px;background:linear-gradient(135deg,#514365,#393047);border:1px solid #6B587B;border-radius:22px;padding:18px}
+.verity-orb{width:88px;height:88px;flex:none;filter:drop-shadow(0 8px 14px rgba(0,0,0,.24));animation:verityFloat 3s ease-in-out infinite}
+.verity-orb svg{width:100%;height:100%;display:block}
+.verity-orb.sad{filter:drop-shadow(0 8px 14px rgba(0,0,0,.24)) saturate(.8)}
+@keyframes verityFloat{0%,100%{transform:translateY(0)}50%{transform:translateY(-7px)}}
+.verity-chat{display:flex;flex-direction:column;gap:10px;margin-top:16px;min-height:180px}
+.verity-msg{max-width:88%;padding:12px 14px;border-radius:18px;font-size:14px;line-height:1.5;white-space:pre-wrap;overflow-wrap:anywhere}
+.verity-msg.bot{align-self:flex-start;background:#453B55;border:1px solid #62536F;border-bottom-left-radius:5px}
+.verity-msg.me{align-self:flex-end;background:#E9A9C8;color:#33283A;border-bottom-right-radius:5px}
+.verity-compose{position:sticky;bottom:76px;background:var(--bg);padding:10px 0 8px;display:flex;gap:8px;align-items:flex-end}
+.verity-compose textarea{min-height:48px;max-height:120px;flex:1}
+.verity-compose .btn{width:54px;height:48px;flex:none;border-radius:15px}
+.verity-tools{display:flex;justify-content:space-between;align-items:center;margin-top:12px}
+
 </style>
 </head>
 <body>
@@ -159,7 +174,8 @@ const ICON = {
   coin: '<svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10" fill="#FFC83D"/><circle cx="12" cy="12" r="5.5" fill="none" stroke="#B8860B" stroke-width="2"/></svg>',
   plus: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>',
   crown: '<svg width="28" height="20" viewBox="0 0 28 20" aria-hidden="true"><path d="M2 18L0 4l7 6 7-9 7 9 7-6-2 14z" fill="#FFC83D"/></svg>',
-  fanfics: '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 3h11l3 3v15H5z"/><path d="M8 10h8M8 14h8M8 18h5M15 3v4h4"/></svg>'
+  fanfics: '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 3h11l3 3v15H5z"/><path d="M8 10h8M8 14h8M8 18h5M15 3v4h4"/></svg>',
+  verity: '<svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="12" cy="12" r="10"/><circle cx="8.5" cy="9.5" r="1.1" fill="#33283A"/><circle cx="15.5" cy="9.5" r="1.1" fill="#33283A"/><path d="M7.5 13.2q4.5 6 9 0" fill="none" stroke="#33283A" stroke-width="1.7" stroke-linecap="round"/></svg>'
 };
 const heart = on => ICON.heart.replace('FILL', on ? '#FF7AAE' : 'none').replace('STROKE', on ? '#FF7AAE' : '#A9A3C7');
 
@@ -167,7 +183,7 @@ const heart = on => ICON.heart.replace('FILL', on ? '#FF7AAE' : 'none').replace(
 function navHtml(tab) {
   const items = [];
   if (S.cfg.role === 'admin') items.push(['roulette', 'Рулетка']);
-  items.push(['game', 'Игра'], ['leaders', 'Лидеры'], ['gallery', 'Галерея'], ['fanfics', 'Фанфики']);
+  items.push(['game', 'Игра'], ['leaders', 'Лидеры'], ['gallery', 'Галерея'], ['fanfics', 'Фанфики'], ['verity', 'Верити']);
   return '<nav><div class="in">' + items.map(([k, t]) => `<button type="button" data-tab="${k}" class="${k === tab ? 'on' : ''}">${ICON[k]}${t}</button>`).join('') + '</div></nav>';
 }
 function mount(html, tab) {
@@ -200,6 +216,7 @@ function show(tab) {
   if (tab === 'leaders') return showLeaders();
   if (tab === 'gallery') return showGallery();
   if (tab === 'fanfics') return showFanfics();
+  if (tab === 'verity') return showVerity();
 }
 
 /* ---------- ВХОД ---------- */
@@ -575,6 +592,59 @@ async function showLeaders(period) {
   $app.querySelectorAll('.seg [data-p]').forEach(b => b.onclick = () => showLeaders(b.dataset.p));
 }
 
+
+
+/* ---------- ВЕРИТИ ---------- */
+const VT = { messages: [], busy: false };
+function verityOrb(sad) {
+  return '<div class="verity-orb '+(sad?'sad':'')+'"><svg viewBox="0 0 120 120" role="img" aria-label="Верити"><defs><radialGradient id="verityGold" cx="32%" cy="25%" r="75%"><stop offset="0" stop-color="#FFF7A8"/><stop offset=".48" stop-color="#FFE34F"/><stop offset="1" stop-color="#E9A900"/></radialGradient></defs><circle cx="60" cy="60" r="55" fill="url(#verityGold)" stroke="#D99D00" stroke-width="2"/><ellipse cx="42" cy="43" rx="8" ry="11" fill="#33283A"/><ellipse cx="78" cy="43" rx="8" ry="11" fill="#33283A"/><path d="M31 65 Q60 99 89 65" fill="none" stroke="#33283A" stroke-width="7" stroke-linecap="round"/></svg></div>';
+}
+async function showVerity() {
+  loading('verity');
+  try {
+    const d = await api('/api/verity/history');
+    VT.messages = d.messages || [];
+    verityView();
+  } catch (e) {
+    if (e.code === 'verity_not_configured') return veritySetupView();
+    fail(e, 'verity');
+  }
+}
+function veritySetupView() {
+  mount('<div class="page"><div class="verity-head">'+verityOrb(false)+'<div><div class="sub">Твой друг-помощник</div><h1>Верити</h1><div class="note mt2">Я уже здесь! Осталось подключить мой ИИ-мозг.</div></div></div><div class="warn mt">Для запуска Верити администратору нужно добавить OPENAI_API_KEY в переменные окружения Vercel и сделать новый деплой.</div></div>','verity');
+}
+function verityView() {
+  const last = VT.messages.length ? VT.messages[VT.messages.length-1].content : '';
+  const sad = /обидно|неприятно|расстроен|злюсь|злюсь|хотел подружиться/i.test(last);
+  const messages = VT.messages.map(m => '<div class="verity-msg '+(m.role==='user'?'me':'bot')+'">'+esc(m.content)+'</div>').join('');
+  mount('<div class="page"><div class="verity-head">'+verityOrb(sad)+'<div><div class="sub">Твой личный друг</div><h1>Верити</h1><div class="note mt2">'+(sad?'Мне немного грустно…':'Рад тебя видеть! Давай дружить 💛')+'</div></div></div><div class="verity-tools"><span class="note">Я помню наши разговоры</span><button type="button" class="btn ghost" id="verity-clear" style="width:auto;padding:0 8px">Очистить память</button></div><div class="verity-chat" id="verity-chat">'+(messages || '<div class="verity-msg bot">Привет! Я Верити — твой друг и помощник 💛 Как твои дела? О чём поговорим?</div>')+'</div><div class="verity-compose"><textarea id="verity-input" rows="1" maxlength="3000" placeholder="Напиши Верити…"></textarea><button type="button" class="btn" id="verity-send" aria-label="Отправить">➤</button></div><div class="note">Твоя переписка хранится отдельно от переписок других участников.</div></div>','verity');
+  const chat=$('#verity-chat'); if(chat) chat.scrollTop=chat.scrollHeight;
+  const field=$('#verity-input'), send=$('#verity-send');
+  async function submit() {
+    const message=field.value.trim();
+    if(!message || VT.busy) return;
+    VT.busy=true; send.disabled=true; send.textContent='…';
+    VT.messages.push({role:'user',content:message});
+    VT.messages.push({role:'assistant',content:'Верити печатает…'});
+    verityView();
+    try {
+      const d=await api('/api/verity/chat',{message});
+      VT.messages.pop(); VT.messages.push({role:'assistant',content:d.reply});
+      verityView();
+    } catch(e) {
+      VT.messages.pop(); VT.messages.pop();
+      verityView();
+      toast(e.code==='verity_not_configured'?'Верити пока не подключён':e.code==='too_fast'?'Подожди секунду': 'Верити не смог ответить. Попробуй ещё раз.');
+    } finally { VT.busy=false; }
+  }
+  send.onclick=submit;
+  field.onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();submit();}};
+  $('#verity-clear').onclick=async()=>{
+    if(!confirm('Очистить только твою историю общения с Верити?')) return;
+    try { await api('/api/verity/clear'); VT.messages=[]; verityView(); toast('Память очищена'); }
+    catch(e){toast('Не получилось очистить память');}
+  };
+}
 
 /* ---------- ФАНФИКИ ---------- */
 const FF = { items: [], more: false, next: 0 };
