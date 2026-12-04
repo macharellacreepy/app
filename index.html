@@ -244,7 +244,7 @@ function joinView() {
   const groups = (c.role_groups || []).map(g => `<optgroup label="${esc(g.title)}">${g.roles.map(r => {
     const marker = r.status ? ' ' + r.status : '';
     const statusText = r.status === '🎄' ? ' — роль администратора' : r.status === '🎉' ? ' — роль занята' : r.status === '🎊' ? ' — роль забронирована' : r.status === '🖤' ? ' — особый статус' : '';
-    return `<option value="${esc(r.name)}" ${r.name === S.joinRole ? 'selected' : ''}>${esc(r.name + marker + statusText)}</option>`;
+    return `<option value="${esc(r.name)}" ${r.status === '🎉' ? 'disabled' : ''} ${r.name === S.joinRole ? 'selected' : ''}>${esc(r.name + marker + statusText + (r.status === '🎉' ? ' — недоступна' : ''))}</option>`;
   }).join('')}</optgroup>`).join('');
   mount(`<div class="page nonav">
     <div class="row"><div><div class="sub">Тебя пока нет в чате</div><h1>Вступление в чат</h1></div><div class="badge" style="background:var(--lav)">Новичок</div></div>
@@ -257,7 +257,7 @@ function joinView() {
     <input id="custom-role" class="input" type="text" maxlength="80" placeholder="Например, свой персонаж" value="${esc(S.joinCustomRole || '')}" style="width:100%;margin:6px 0 16px">
     <div class="note" style="margin:-8px 0 14px">Если заполнишь это поле, оно заменит выбор из списка. Администратор рассмотрит пожелание.</div>
     <span class="lbl">2. Правила чата</span>
-    <button type="button" class="btn ghost" id="rules-toggle" aria-expanded="false" style="width:100%;margin:8px 0;text-align:left">＋ Показать правила чата</button>
+    <button type="button" class="btn" id="rules-toggle" aria-expanded="false" style="width:100%;margin:8px 0;text-align:left">＋ Показать правила чата</button>
     <div class="card rules" id="rules-panel" hidden>${c.rules.map((r, i) => `<p><b>${i + 1}</b><span>${esc(r)}</span></p>`).join('')}</div>
     <label class="check"><input type="checkbox" id="agree"><span>С правилами ознакомился(ась) и согласен(на)</span></label>
     <label class="lbl" for="wish">3. Твои пожелания</label>
