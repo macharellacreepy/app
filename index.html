@@ -8,8 +8,8 @@
 <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@500;700;800&family=Unbounded:wght@600;800&display=swap" rel="stylesheet">
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
 <style>
-:root{--bg:#14121F;--card:#1E1B33;--nav:#1B1830;--line:#2E2A4A;--text:#F4F1FF;--muted:#A9A3C7;
---lime:#C6F432;--pink:#FF7AAE;--cyan:#5EDCF0;--orange:#FFB347;--lav:#B9A8FF;--mint:#7BF0B0;--coral:#FF8F6B;--gold:#FFC83D;--ink:#14121F}
+:root{--bg:#292437;--card:#383047;--nav:#211d30;--line:#51465f;--text:#F7F1FA;--muted:#BDB2C9;
+--lime:#F0BBD2;--pink:#E9A9C8;--cyan:#AFC9E8;--orange:#E9C49C;--lav:#C8B8DD;--mint:#B8D7C8;--coral:#E9A9C8;--gold:#EBD5A6;--ink:#33283A}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;background:var(--bg);color:var(--text);font-family:'Manrope',-apple-system,'Segoe UI',Roboto,sans-serif}
 body{overscroll-behavior:none}
@@ -98,6 +98,15 @@ textarea,input[type=text]{width:100%;background:var(--card);color:var(--text);bo
 .art .ft{display:flex;align-items:center;gap:8px;padding:10px}
 .art .ft .n{flex:1;font-size:13px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .like{display:flex;align-items:center;gap:4px;background:none;border:0;color:var(--text);font-size:13px;font-weight:700;padding:6px 2px;min-height:32px;cursor:pointer}
+.fic-card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:16px;display:flex;flex-direction:column;gap:10px}
+.fic-title{font-size:17px;font-weight:800;line-height:1.35}
+.fic-preview{font-size:14px;line-height:1.55;color:var(--muted);white-space:pre-wrap;overflow-wrap:anywhere}
+.fic-body{font-size:15px;line-height:1.65;white-space:pre-wrap;overflow-wrap:anywhere}
+.fic-comment{background:var(--card);border-radius:14px;padding:12px;display:flex;flex-direction:column;gap:6px}
+.fic-comment .meta{font-size:12px;color:var(--muted);font-weight:700}
+.fic-actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.fic-actions .btn{flex:1;min-width:130px}
+.fic-textarea{min-height:180px;resize:vertical}
 .modal{position:fixed;inset:0;z-index:50;background:rgba(10,8,20,.88);display:flex;flex-direction:column;align-items:center;justify-content:center;padding:20px;gap:12px;overflow:auto}
 .modal .box{width:100%;max-width:440px;display:flex;flex-direction:column;gap:12px}
 .modal img{width:100%;max-height:60vh;object-fit:contain;border-radius:16px;background:var(--card)}
@@ -110,7 +119,7 @@ textarea,input[type=text]{width:100%;background:var(--card);color:var(--text);bo
 "use strict";
 const tg = window.Telegram && window.Telegram.WebApp;
 const $app = document.getElementById('app');
-const S = { cfg: null, tab: null, app: null, joinRole: null, joinWish: 'Желаю найти друзей и хорошо провести время', joinEdit: false };
+const S = { cfg: null, tab: null, app: null, joinRole: null, joinWish: '', joinEdit: false };
 const COLORS = ['#C6F432', '#FF7AAE', '#5EDCF0', '#FFB347', '#B9A8FF', '#7BF0B0', '#FF8F6B'];
 
 /* ---------- помощники ---------- */
@@ -149,7 +158,8 @@ const ICON = {
   lock: '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>',
   coin: '<svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10" fill="#FFC83D"/><circle cx="12" cy="12" r="5.5" fill="none" stroke="#B8860B" stroke-width="2"/></svg>',
   plus: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>',
-  crown: '<svg width="28" height="20" viewBox="0 0 28 20" aria-hidden="true"><path d="M2 18L0 4l7 6 7-9 7 9 7-6-2 14z" fill="#FFC83D"/></svg>'
+  crown: '<svg width="28" height="20" viewBox="0 0 28 20" aria-hidden="true"><path d="M2 18L0 4l7 6 7-9 7 9 7-6-2 14z" fill="#FFC83D"/></svg>',
+  fanfics: '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 3h11l3 3v15H5z"/><path d="M8 10h8M8 14h8M8 18h5M15 3v4h4"/></svg>'
 };
 const heart = on => ICON.heart.replace('FILL', on ? '#FF7AAE' : 'none').replace('STROKE', on ? '#FF7AAE' : '#A9A3C7');
 
@@ -157,7 +167,7 @@ const heart = on => ICON.heart.replace('FILL', on ? '#FF7AAE' : 'none').replace(
 function navHtml(tab) {
   const items = [];
   if (S.cfg.role === 'admin') items.push(['roulette', 'Рулетка']);
-  items.push(['game', 'Игра'], ['leaders', 'Лидеры'], ['gallery', 'Галерея']);
+  items.push(['game', 'Игра'], ['leaders', 'Лидеры'], ['gallery', 'Галерея'], ['fanfics', 'Фанфики']);
   return '<nav><div class="in">' + items.map(([k, t]) => `<button type="button" data-tab="${k}" class="${k === tab ? 'on' : ''}">${ICON[k]}${t}</button>`).join('') + '</div></nav>';
 }
 function mount(html, tab) {
@@ -189,12 +199,13 @@ function show(tab) {
   if (tab === 'game') return showGame();
   if (tab === 'leaders') return showLeaders();
   if (tab === 'gallery') return showGallery();
+  if (tab === 'fanfics') return showFanfics();
 }
 
 /* ---------- ВХОД ---------- */
 async function start() {
   if (!tg || !tg.initData) { return msgView('Открой через Telegram', 'Это приложение работает только внутри Telegram: нажми кнопку у бота.'); }
-  try { tg.ready(); tg.expand(); tg.setHeaderColor('#14121F'); tg.setBackgroundColor('#14121F'); if (tg.disableVerticalSwipes) tg.disableVerticalSwipes(); } catch (e) { }
+  try { tg.ready(); tg.expand(); tg.setHeaderColor('#292437'); tg.setBackgroundColor('#292437'); if (tg.disableVerticalSwipes) tg.disableVerticalSwipes(); } catch (e) { }
   mount('<div class="page nonav"><div class="sub">Загрузка…</div></div>');
   try { S.cfg = await api('/api/me'); } catch (e) {
     if (e.status === 401) return msgView('Ошибка входа', 'Закрой приложение и открой заново через бота.');
@@ -562,6 +573,98 @@ async function showLeaders(period) {
     ${!inTop ? `<div class="person me" style="margin-top:12px"><div class="rk" style="color:var(--lime)">${me.rank || '–'}</div>${avatar(me.id, me.name, 36)}<div class="t"><div class="n">Ты</div><div class="s">уровень ${me.level}</div></div><div style="font-size:15px;font-weight:800;color:var(--lime)">${fmt(me.score)}</div></div>` : ''}
   </div>`, 'leaders');
   $app.querySelectorAll('.seg [data-p]').forEach(b => b.onclick = () => showLeaders(b.dataset.p));
+}
+
+
+/* ---------- ФАНФИКИ ---------- */
+const FF = { items: [], more: false, next: 0 };
+async function showFanfics() {
+  loading('fanfics');
+  try {
+    const d = await api('/api/fanfics/list', { offset: 0 });
+    FF.items = d.items; FF.more = d.more; FF.next = d.next;
+    fanficsView();
+  } catch (e) { fail(e, 'fanfics'); }
+}
+function fanficsView() {
+  const cards = FF.items.map(f =>
+    '<article class="fic-card">' +
+      '<div class="row"><div class="sub">' + esc(f.name) + '</div><div class="sub">' + new Date(f.ts * 1000).toLocaleDateString('ru-RU') + '</div></div>' +
+      '<div class="fic-title">' + esc(f.title) + '</div>' +
+      '<div class="fic-preview">' + esc(f.body.slice(0, 220)) + (f.body.length > 220 ? '…' : '') + '</div>' +
+      '<div class="fic-actions"><button type="button" class="btn sm" data-fic-open="' + esc(f.id) + '">Читать · комментарии (' + f.comments + ')</button>' +
+      (f.can_delete ? '<button type="button" class="btn ghost" data-fic-delete="' + esc(f.id) + '">Удалить</button>' : '') + '</div>' +
+    '</article>'
+  ).join('');
+  mount('<div class="page">' +
+    '<div class="row"><div><div class="sub">Истории участников чата</div><h1>Фанфики</h1></div><button type="button" class="btn sm" id="newfic" style="width:auto;padding:0 16px">＋ Написать</button></div>' +
+    '<div class="note mt2">Публикуй свои истории, читай работы других участников и оставляй комментарии.</div>' +
+    '<div class="stack mt">' + (cards || '<div class="card note" style="text-align:center">Пока нет фанфиков. Стань первым автором!</div>') + '</div>' +
+    (FF.more ? '<button type="button" class="btn out mt" id="morefic">Показать ещё</button>' : '') +
+    '</div>', 'fanfics');
+  $('#newfic').onclick = createFanficModal;
+  $app.querySelectorAll('[data-fic-open]').forEach(b => b.onclick = () => openFanfic(b.dataset.ficOpen));
+  $app.querySelectorAll('[data-fic-delete]').forEach(b => b.onclick = () => deleteFanfic(b.dataset.ficDelete));
+  const more = $('#morefic');
+  if (more) more.onclick = async () => {
+    more.textContent = 'Загрузка…';
+    try {
+      const d = await api('/api/fanfics/list', { offset: FF.next });
+      FF.items = FF.items.concat(d.items); FF.more = d.more; FF.next = d.next; fanficsView();
+    } catch (e) { toast('Не получилось загрузить'); }
+  };
+}
+function createFanficModal() {
+  const m = document.createElement('div'); m.className = 'modal';
+  m.innerHTML = '<div class="box"><h2>Новый фанфик</h2>' +
+    '<input type="text" id="fic-title" maxlength="120" placeholder="Название истории">' +
+    '<textarea class="fic-textarea" id="fic-body" maxlength="20000" placeholder="Начни писать здесь…"></textarea>' +
+    '<button type="button" class="btn" id="fic-publish">Опубликовать</button><button type="button" class="btn ghost" id="fic-cancel">Отмена</button></div>';
+  document.body.appendChild(m);
+  $('#fic-cancel', m).onclick = () => m.remove();
+  $('#fic-publish', m).onclick = async () => {
+    const b = $('#fic-publish', m), title = $('#fic-title', m).value.trim(), body = $('#fic-body', m).value.trim();
+    if (title.length < 2 || body.length < 10) return toast('Добавь название и текст (от 10 символов)');
+    if (b.dataset.busy) return; b.dataset.busy = '1'; b.textContent = 'Публикую…';
+    try { await api('/api/fanfics/create', { title, body }); m.remove(); toast('Фанфик опубликован'); showFanfics(); }
+    catch (e) { toast('Не получилось опубликовать: ' + (e.code || 'ошибка')); delete b.dataset.busy; b.textContent = 'Опубликовать'; }
+  };
+}
+async function openFanfic(id) {
+  try {
+    const d = await api('/api/fanfics/detail', { id });
+    fanficDetailView(d.item, d.comments);
+  } catch (e) { toast('Не получилось открыть фанфик'); }
+}
+function fanficDetailView(f, comments) {
+  const commentHtml = comments.map(c =>
+    '<div class="fic-comment"><div class="meta">' + esc(c.name) + ' · ' + new Date(Number(c.ts) * 1000).toLocaleString('ru-RU') + '</div>' +
+    '<div style="font-size:14px;line-height:1.5;white-space:pre-wrap">' + esc(c.body) + '</div></div>'
+  ).join('');
+  mount('<div class="page"><button type="button" class="btn ghost" id="backfic" style="width:auto;padding:0">← К фанфикам</button>' +
+    '<div class="sub mt2">' + esc(f.name) + ' · ' + new Date(f.ts * 1000).toLocaleDateString('ru-RU') + '</div><h1>' + esc(f.title) + '</h1>' +
+    '<div class="card fic-body mt2">' + esc(f.body) + '</div>' +
+    (f.can_delete ? '<button type="button" class="btn ghost" id="deletefic" style="color:var(--pink)">Удалить мой фанфик</button>' : '') +
+    '<div class="lbl">Комментарии · ' + comments.length + '</div>' +
+    '<div class="stack" id="fic-comments">' + (commentHtml || '<div class="note">Комментариев пока нет. Будь первым!</div>') + '</div>' +
+    '<div class="stack mt2"><textarea id="fic-comment-text" rows="3" maxlength="1500" placeholder="Написать комментарий…"></textarea><button type="button" class="btn sm" id="sendficcomment">Отправить комментарий</button></div></div>', 'fanfics');
+  $('#backfic').onclick = showFanfics;
+  const del = $('#deletefic'); if (del) del.onclick = () => deleteFanfic(f.id);
+  $('#sendficcomment').onclick = async () => {
+    const b = $('#sendficcomment'), field = $('#fic-comment-text'), body = field.value.trim();
+    if (!body) return toast('Напиши комментарий');
+    if (b.dataset.busy) return; b.dataset.busy = '1'; b.textContent = 'Отправляю…';
+    try {
+      await api('/api/fanfics/comment', { id: f.id, body });
+      const d = await api('/api/fanfics/detail', { id: f.id });
+      fanficDetailView(d.item, d.comments);
+    } catch (e) { toast('Не получилось отправить комментарий'); delete b.dataset.busy; b.textContent = 'Отправить комментарий'; }
+  };
+}
+async function deleteFanfic(id) {
+  if (!confirm('Удалить этот фанфик вместе с комментариями?')) return;
+  try { await api('/api/fanfics/delete', { id }); toast('Фанфик удалён'); showFanfics(); }
+  catch (e) { toast(e.status === 403 ? 'Можно удалять только свои фанфики' : 'Не получилось удалить'); }
 }
 
 /* ---------- ГАЛЕРЕЯ ---------- */
