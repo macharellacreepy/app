@@ -244,7 +244,7 @@ function joinView() {
   const groups = (c.role_groups || []).map(g => `<optgroup label="${esc(g.title)}">${g.roles.map(r => {
     const marker = r.status ? ' ' + r.status : '';
     const statusText = r.status === '🎄' ? ' — роль администратора' : r.status === '🎉' ? ' — роль занята' : r.status === '🎊' ? ' — роль забронирована' : r.status === '🖤' ? ' — особый статус' : '';
-    return `<option value="${esc(r.name)}" ${r.status === '🎉' ? 'disabled' : ''} ${r.name === S.joinRole ? 'selected' : ''}>${esc(r.name + marker + statusText + (r.status === '🎉' ? ' — недоступна' : ''))}</option>`;
+    const unavailable = ['🎄', '🎉', '🎊'].includes(r.status); return `<option value="${esc(r.name)}" ${unavailable ? 'disabled' : ''} ${r.name === S.joinRole ? 'selected' : ''}>${esc(r.name + marker + statusText + (unavailable ? ' — недоступна' : ''))}</option>`;
   }).join('')}</optgroup>`).join('');
   mount(`<div class="page nonav">
     <div class="row"><div><div class="sub">Тебя пока нет в чате</div><h1>Вступление в чат</h1></div><div class="badge" style="background:var(--lav)">Новичок</div></div>
