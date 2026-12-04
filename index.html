@@ -240,7 +240,7 @@ async function start() {
 /* ---------- ВСТУПЛЕНИЕ: анкета ---------- */
 function joinView() {
   const c = S.cfg;
-  if (S.joinEdit && S.app) { S.joinRole = S.app.role; S.joinWish = S.app.wish; }
+  if (S.joinEdit && S.app) { S.joinCustomRole = (c.roles || []).includes(S.app.role) ? '' : S.app.role; S.joinRole = S.joinCustomRole ? '' : S.app.role; S.joinWish = S.app.wish; }
   const groups = (c.role_groups || []).map(g => `<optgroup label="${esc(g.title)}">${g.roles.map(r => {
     const marker = r.status ? ' ' + r.status : '';
     const statusText = r.status === '🎄' ? ' — роль администратора' : r.status === '🎉' ? ' — роль занята' : r.status === '🎊' ? ' — роль забронирована' : r.status === '🖤' ? ' — особый статус' : '';
