@@ -417,11 +417,12 @@ function doneView(r) {
 /* ---------- ПОНИ-РАННЕР ---------- */
 const GW = 390, GH = 330, GROUND = 270, PX = 70, PW = 42, PH = 50;
 const G = { player:null, run:null, raf:0, last:0, running:false, cv:null, ctx:null, scale:1, hud:{} };
-const CHAR_NAMES = { earth:'Земная пони', unicorn:'Единорог', pegasus:'Пегас' };
+const CHAR_NAMES = { earth:'Земная пони', unicorn:'Единорог', pegasus:'Пегас', alicorn:'Аликорн' };
 const CHAR_DESC = {
   earth:'Обычная пони. Надёжный старт без особых способностей.',
   unicorn:'Магия рога ломает ТОЛЬКО деревянные преграды.',
-  pegasus:'Мощные крылья дают более длинный и высокий прыжок.'
+  pegasus:'Мощные крылья дают более длинный и высокий прыжок.',
+  alicorn:'Редкий персонаж. Открывается за 1-е место в общем рейтинге и 5000 монет.'
 };
 function rr(c,x,y,w,h,r){r=Math.min(r,w/2,h/2);c.beginPath();c.moveTo(x+r,y);c.arcTo(x+w,y,x+w,y+h,r);c.arcTo(x+w,y+h,x,y+h,r);c.arcTo(x,y+h,x,y,r);c.arcTo(x,y,x+w,y,r);c.closePath();}
 function drawChar(c,id,x,y,t,air){
@@ -430,7 +431,8 @@ function drawChar(c,id,x,y,t,air){
   const p={
     earth:{coat:'#F5C7A8',mane:'#A94F83',light:'#F2A5C8',dark:'#78395F',eye:'#4B83A8',hoof:'#B97878',mark:'#E9B84F'},
     unicorn:{coat:'#E8D9FF',mane:'#7652B8',light:'#D8B8FF',dark:'#50347F',eye:'#5D72C7',hoof:'#A98BD8',mark:'#E8B95B'},
-    pegasus:{coat:'#A9E3F2',mane:'#D95E9B',light:'#F7B4D0',dark:'#A83E78',eye:'#315A78',hoof:'#579DB8',mark:'#F6D36D'}
+    pegasus:{coat:'#A9E3F2',mane:'#D95E9B',light:'#F7B4D0',dark:'#A83E78',eye:'#315A78',hoof:'#579DB8',mark:'#F6D36D'},
+    alicorn:{coat:'#FFF0FA',mane:'#B66BD6',light:'#FFD0ED',dark:'#7846A8',eye:'#8053C7',hoof:'#C58BD5',mark:'#F7D56B'}
   }[id]||{coat:'#F5C7A8',mane:'#A94F83',light:'#F2A5C8',dark:'#78395F',eye:'#4B83A8',hoof:'#B97878',mark:'#E9B84F'};
   const stroke='#754B67';
   c.save();c.translate(x,y+bob);
@@ -451,7 +453,7 @@ function drawChar(c,id,x,y,t,air){
   [[7,45-stride],[14,45+stride],[24,45+stride],[30,45-stride]].forEach(([hx,hy])=>{c.beginPath();c.moveTo(hx,hy);c.lineTo(hx+5,hy);c.lineTo(hx+5,hy+3);c.quadraticCurveTo(hx+2.5,hy+5,hx,hy+3);c.closePath();c.fill();c.stroke();});
   // Кьютимарка с индивидуальным символом
   c.save();c.translate(22,29);c.fillStyle=p.mark;
-  if(id==='unicorn'){
+  if(id==='unicorn'||id==='alicorn'){
     for(let k=0;k<5;k++){c.save();c.rotate(k*Math.PI*2/5);c.beginPath();c.ellipse(0,-3,1.8,3,0,0,Math.PI*2);c.fill();c.restore();}
     c.beginPath();c.arc(0,0,1.8,0,7);c.fill();
   }else if(id==='pegasus'){
@@ -460,7 +462,7 @@ function drawChar(c,id,x,y,t,air){
     c.beginPath();c.arc(0,0,3.2,0,7);c.fill();c.fillStyle='#FFF2D6';c.beginPath();c.arc(0,0,1.3,0,7);c.fill();
   }c.restore();
   // Крыло пегаса: три хорошо различимые перьевые дуги
-  if(id==='pegasus'){
+  if(id==='pegasus'||id==='alicorn'){
     c.fillStyle='#F7F5FF';c.strokeStyle='#79BBD0';c.lineWidth=1;
     c.beginPath();c.moveTo(12,27);c.quadraticCurveTo(4,17,8,13);c.quadraticCurveTo(15,14,20,25);c.quadraticCurveTo(17,29,12,27);c.fill();c.stroke();
     c.beginPath();c.moveTo(9,18);c.quadraticCurveTo(14,19,18,26);c.moveTo(8,22);c.quadraticCurveTo(13,22,17,27);c.stroke();
@@ -576,6 +578,7 @@ function draw(r){
 }
 function setupCanvas(){const cv=$('#cv');if(!cv)return;G.cv=cv;G.ctx=cv.getContext('2d');const r=cv.getBoundingClientRect(),dpr=Math.min(window.devicePixelRatio||1,2);cv.width=Math.round(r.width*dpr);cv.height=Math.round(r.height*dpr);G.scale=cv.width/GW;draw(newRun());}
 function stopGame(){cancelAnimationFrame(G.raf);G.running=false;}
+function syncMagicButton(){const gw=$('#gw');if(!gw)return;let b=$('#magic');if(G.player.char==='unicorn'){if(!b){b=document.createElement('button');b.type='button';b.className='game-magic';b.id='magic';b.textContent='✨ Магия';b.onclick=e=>{e.stopPropagation();castMagic();};gw.appendChild(b);}}else if(b)b.remove();}
 function castMagic(){const r=G.run;if(!G.running||!r||G.player.char!=='unicorn')return;if(r.magicCd>0)return toast('Магия перезаряжается');const target=r.obs.filter(o=>o.type==='wood'&&!o.broken&&o.x>=PX-4&&o.x<=PX+220).sort((a,b)=>a.x-b.x)[0];if(!target)return toast('Рядом нет деревянной преграды');target.broken=true;r.magicCd=1.1;r.flash=.12;}
  function jump(){
  const r=G.run;if(!G.running||!r)return;
@@ -624,7 +627,7 @@ async function charAction(id){
  const p=G.player;if(p.owned.includes(id)){if(p.char!==id)act({type:'select_char',id});return;}
  const price=p.chars.find(ch=>ch.id===id).price;if(p.coins<price)return toast('Не хватает монет');act({type:'buy_char',id});
 }
-async function act(body){try{G.player=await api('/api/game/action',body);renderPanel();updateHud();}catch(e){toast(e.code==='no_coins'?'Не хватает монет':e.code==='max_level'?'Максимальный уровень':'Не получилось');}}
+async function act(body){try{G.player=await api('/api/game/action',body);renderPanel();updateHud();syncMagicButton();}catch(e){toast(e.code==='no_coins'?'Не хватает монет':e.code==='max_level'?'Максимальный уровень':'Не получилось');}}
 
 /* ---------- ЛИДЕРЫ ---------- */
 async function showLeaders(period) {
