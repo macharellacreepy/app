@@ -1671,9 +1671,8 @@ async def verity_chat(request: Request):
         raise HTTPException(status_code=400, detail="empty_message")
     uid = str(user["id"])
     key = f"verity:{uid}:history"
-    lock = await store.cmd("SET", f"verity:{uid}:rate", 1, "NX", "EX", 2)
-    if not lock:
-        raise HTTPException(status_code=429, detail="too_fast")
+    # Не блокируем повторные сообщения коротким Redis rate-limit:
+    # фронтенд уже защищает от двойной отправки через VT.busy.
     raw = await store.cmd("LRANGE", key, 0, 39) or []
     history = []
     for item in reversed(raw):
