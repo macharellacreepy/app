@@ -66,6 +66,7 @@ textarea,input[type=text]{width:100%;background:var(--card);color:var(--text);bo
 .stack{display:flex;flex-direction:column;gap:8px}
 .gwrap{position:relative;border-radius:20px;overflow:hidden;aspect-ratio:390/330;touch-action:none;user-select:none;-webkit-user-select:none;background:#1F1747}
 .gwrap canvas{display:block;width:100%;height:100%}
+.game-magic{position:absolute;right:12px;bottom:12px;z-index:4;width:auto;min-width:104px;height:42px;padding:0 14px;border:1px solid rgba(255,255,255,.35);border-radius:14px;background:#E9A9C8;color:#33283A;font-size:14px;font-weight:900;touch-action:manipulation}
 .govr{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;background:rgba(20,18,31,.55);text-align:center;padding:16px}
 .govr .btn{width:auto;padding:0 28px;height:48px;font-size:16px;margin-top:6px}
 .hud{display:flex;justify-content:space-between;align-items:center;padding:0 0 14px}
@@ -493,7 +494,7 @@ function drawChar(c,id,x,y,t,air){
 }
 const CITY=[[0,50,80],[60,60,110],[130,45,65],[190,70,120],[270,50,80],[330,60,100],[400,45,70],[460,60,115]];
 function newRun(){
- return {t:0,dist:0,speed:300,py:GROUND-PH,vy:0,air:false,jumps:0,obs:[],coins:[],powerups:[],nextObs:390,got:0,over:false,spin:0,shield:0,magnet:0,flash:0};
+ return {t:0,dist:0,speed:300,py:GROUND-PH,vy:0,air:false,jumps:0,obs:[],coins:[],powerups:[],nextObs:390,got:0,over:false,spin:0,shield:0,magnet:0,flash:0,magicCd:0};
 }
 function jumpV(){return (G.player.char==='pegasus'?610:560)*(1+.035*(G.player.jump||0));}
 function spawnObstacle(r){
@@ -512,7 +513,7 @@ function update(r,dt){
  r.t+=dt;r.speed=Math.min(640,300+r.t*6.5);const dx=r.speed*dt;r.dist+=dx;r.spin+=dt;
  r.vy+=2100*dt;r.py+=r.vy*dt;
  if(r.py>=GROUND-PH){r.py=GROUND-PH;r.vy=0;r.air=false;r.jumps=0;}else r.air=true;
- r.shield=Math.max(0,r.shield-dt);r.magnet=Math.max(0,r.magnet-dt);r.flash=Math.max(0,r.flash-dt);
+ r.shield=Math.max(0,r.shield-dt);r.magnet=Math.max(0,r.magnet-dt);r.flash=Math.max(0,r.flash-dt);r.magicCd=Math.max(0,r.magicCd-dt);
  r.nextObs-=dx;if(r.nextObs<=0)spawnObstacle(r);
  r.obs.forEach(o=>{o.x-=dx;if(o.type==='bird')o.y+=Math.sin(r.t*4+o.phase)*.7;});
  r.coins.forEach(k=>k.x-=dx);r.powerups.forEach(k=>k.x-=dx);
@@ -520,13 +521,13 @@ function update(r,dt){
  const px0=PX+7,px1=PX+PW-5,py0=r.py+7,py1=r.py+PH-2;
  for(const o of r.obs){
    if(px1>o.x+3&&px0<o.x+o.w-3&&py1>o.y+3&&py0<o.y+o.h-2){
-     if(o.type==='wood'&&G.player.char==='unicorn'){o.broken=true;r.flash=.18;continue;}
+     if(o.type==='wood'&&G.player.char==='unicorn'){r.over=true;}
      if(r.shield>0){r.shield=0;o.broken=true;r.flash=.3;continue;}
      r.over=true;
    }
  }
  for(const k of r.coins){
-   if(r.magnet>0&&Math.abs(k.x-PX)<145+(G.player.magnet||0)*28){k.x+=(PX-k.x)*Math.min(1,dt*7);k.y+=(r.py+PH/2-k.y)*Math.min(1,dt*7);}
+   if(r.magnet>0&&k.x>PX+PW/2&&k.x-(PX+PW+8)<145+(G.player.magnet||0)*28){const tx=PX+PW+8,ty=r.py+PH*.42;k.x+=(tx-k.x)*Math.min(1,dt*5);k.y+=(ty-k.y)*Math.min(1,dt*5);}
    const nx=Math.max(px0,Math.min(k.x,px1)),ny=Math.max(py0,Math.min(k.y,py1));
    if((k.x-nx)**2+(k.y-ny)**2<625){k.got=true;r.got++;}
  }
@@ -572,7 +573,8 @@ function draw(r){
 }
 function setupCanvas(){const cv=$('#cv');if(!cv)return;G.cv=cv;G.ctx=cv.getContext('2d');const r=cv.getBoundingClientRect(),dpr=Math.min(window.devicePixelRatio||1,2);cv.width=Math.round(r.width*dpr);cv.height=Math.round(r.height*dpr);G.scale=cv.width/GW;draw(newRun());}
 function stopGame(){cancelAnimationFrame(G.raf);G.running=false;}
-function jump(){
+function castMagic(){const r=G.run;if(!G.running||!r||G.player.char!=='unicorn')return;if(r.magicCd>0)return toast('Магия перезаряжается');const target=r.obs.filter(o=>o.type==='wood'&&!o.broken&&o.x>=PX-4&&o.x<=PX+220).sort((a,b)=>a.x-b.x)[0];if(!target)return toast('Рядом нет деревянной преграды');target.broken=true;r.magicCd=1.1;r.flash=.12;}
+ function jump(){
  const r=G.run;if(!G.running||!r)return;
  const max=G.player.char==='pegasus'?2:1;
  if(r.jumps<max){r.vy=-(r.jumps?430:jumpV());r.jumps++;r.air=true;}
@@ -591,12 +593,12 @@ async function showGame(){
  loading('game');try{G.player=await api('/api/game/state');}catch(e){return fail(e,'game');}
  mount(`<div class="page">
  <div class="hud"><div style="display:flex;align-items:center;gap:8px">${ICON.coin}<div class="v" id="hc">${fmt(G.player.coins)}</div></div><div style="text-align:center"><div class="sub" style="font-size:12px">Дистанция</div><div class="v" id="hd">0 м</div></div><div style="text-align:right"><div class="sub" style="font-size:12px">Рекорд</div><div class="v" id="hr" style="color:var(--lime)">${fmt(G.player.best)} м</div></div></div>
- <div class="gwrap" id="gw"><canvas id="cv"></canvas><div class="govr" id="govr"><h2>Пони-раннер</h2><div class="note">Прыгай через ловушки, собирай монеты и магические бонусы. Пегас умеет прыгать дважды!</div><button type="button" class="btn" id="play">Играть</button></div></div>
+ <div class="gwrap" id="gw"><canvas id="cv"></canvas>${G.player.char==='unicorn'?'<button type="button" class="game-magic" id="magic">✨ Магия</button>':''}<div class="govr" id="govr"><h2>Пони-раннер</h2><div class="note">Прыгай через ловушки, собирай монеты и магические бонусы. Пегас умеет прыгать дважды!</div><button type="button" class="btn" id="play">Играть</button></div></div>
  <div class="note mt2">🌲 Дерево · 🪨 Камень · ▲ Шипы · 📦 Ящики · 🪽 Летающие враги. Единорог разбивает только дерево.</div><div id="panel"></div></div>`,'game');
  G.hud={coins:$('#hc'),dist:$('#hd'),rec:$('#hr')};setupCanvas();$('#play').onclick=e=>{e.stopPropagation();gameStart();};
- $('#gw').addEventListener('pointerdown',e=>{if(e.target.closest('button'))return;e.preventDefault();jump();});renderPanel();
+ $('#gw').addEventListener('pointerdown',e=>{if(e.target.closest('button'))return;e.preventDefault();jump();});const magic=$('#magic');if(magic)magic.onclick=e=>{e.stopPropagation();castMagic();};renderPanel();
 }
-document.addEventListener('keydown',e=>{if((e.code==='Space'||e.code==='ArrowUp')&&G.running){e.preventDefault();jump();}});
+document.addEventListener('keydown',e=>{if((e.code==='Space'||e.code==='ArrowUp')&&G.running){e.preventDefault();jump();}else if((e.code==='KeyX'||e.code==='KeyE')&&G.running){e.preventDefault();castMagic();}});
 function charIcon(id,size){
  const colors={earth:'#E9B18A',unicorn:'#E7D7FF',pegasus:'#65B7D1'},horn=id==='unicorn'?'<path d="M22 9L28 1L30 12" stroke="#F8D96B" stroke-width="3" fill="none"/>':'';
  const wing=id==='pegasus'?'<path d="M5 25Q-5 12 7 11Q18 14 15 24" fill="#B9F0FF"/>':'';
