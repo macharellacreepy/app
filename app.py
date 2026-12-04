@@ -62,7 +62,7 @@ RULES = [
 ]
 
 # Игра: персонажи (цена в монетах) и прокачка прыжка
-CHARS = {"earth": 0, "unicorn": 350, "pegasus": 500}
+CHARS = {"earth": 0, "unicorn": 350, "pegasus": 500, "alicorn": 0}
 JUMP_MAX = 5
 UPGRADE_MAX = 5
 UPGRADE_COSTS = {"jump": [60, 100, 160, 240, 340], "shield": [80, 130, 200, 290, 400], "magnet": [70, 120, 190, 280, 390]}
@@ -890,6 +890,18 @@ async def load_player(uid):
     return parse_player(flat)
 
 
+async def maybe_unlock_alicorn(uid, player=None):
+    """Аликорн навсегда открывается при 1-м месте общего рейтинга и 5000 монет."""
+    p = player or await load_player(uid)
+    if "alicorn" in p["owned"] or p["coins"] < 5000:
+        return p
+    rank = await store.cmd("ZREVRANK", "lb:all", uid)
+    if rank == 0:
+        p["owned"].append("alicorn")
+        await store.cmd("HSET", f"p:{uid}", "owned", ",".join(p["owned"]))
+    return p
+
+
 @app.post("/api/game/state")
 async def game_state(request: Request):
     user, _ = await auth(request)
@@ -897,7 +909,7 @@ async def game_state(request: Request):
     async with create_bot() as bot:
         await need_member(bot, user)
 
-    return player_view(await load_player(user["id"]))
+    return player_view(await maybe_unlock_alicorn(user["id"]))
 
 
 @app.post("/api/game/run")
@@ -937,7 +949,7 @@ async def game_run(request: Request):
         cmds.append(["HSET", f"p:{uid}", "best", dist])
     await store.pipe(cmds)
 
-    state = player_view(await load_player(uid))
+    state = player_view(await maybe_unlock_alicorn(uid))
     return {"state": state, "score": score, "record": record}
 
 
@@ -962,6 +974,12 @@ async def game_action(request: Request):
     elif kind == "buy_char":
         if item not in CHARS or item in p["owned"]:
             raise HTTPException(status_code=400, detail="bad_item")
+        if item == "alicorn":
+            rank = await store.cmd("ZREVRANK", "lb:all", uid)
+            if rank != 0 or p["coins"] < 5000:
+                raise HTTPException(status_code=403, detail="alicorn_locked")
+            await store.cmd("HSET", key, "owned", ",".join(p["owned"] + ["alicorn"]), "char", "alicorn")
+            return player_view(await load_player(uid))
         if p["coins"] < CHARS[item]:
             raise HTTPException(status_code=400, detail="no_coins")
         await store.pipe([
