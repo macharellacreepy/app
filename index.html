@@ -449,6 +449,7 @@ function drawChar(c,id,x,y,t,air){
   }
   c.restore();
 }
+const CITY=[[0,50,80],[60,60,110],[130,45,65],[190,70,120],[270,50,80],[330,60,100],[400,45,70],[460,60,115]];
 function newRun(){
  return {t:0,dist:0,speed:300,py:GROUND-PH,vy:0,air:false,jumps:0,obs:[],coins:[],powerups:[],nextObs:390,got:0,over:false,spin:0,shield:0,magnet:0,flash:0};
 }
@@ -483,13 +484,13 @@ function update(r,dt){
    }
  }
  for(const k of r.coins){
-   if(r.magnet>0&&Math.abs(k.x-PX)<145){k.x+=(PX-k.x)*Math.min(1,dt*7);k.y+=(r.py+PH/2-k.y)*Math.min(1,dt*7);}
+   if(r.magnet>0&&Math.abs(k.x-PX)<145+(G.player.magnet||0)*28){k.x+=(PX-k.x)*Math.min(1,dt*7);k.y+=(r.py+PH/2-k.y)*Math.min(1,dt*7);}
    const nx=Math.max(px0,Math.min(k.x,px1)),ny=Math.max(py0,Math.min(k.y,py1));
    if((k.x-nx)**2+(k.y-ny)**2<190){k.got=true;r.got++;}
  }
  for(const p of r.powerups){
    const nx=Math.max(px0,Math.min(p.x,px1)),ny=Math.max(py0,Math.min(p.y,py1));
-   if((p.x-nx)**2+(p.y-ny)**2<260){p.got=true;if(p.type==='shield')r.shield=8;else r.magnet=9;}
+   if((p.x-nx)**2+(p.y-ny)**2<260){p.got=true;if(p.type==='shield')r.shield=8+(G.player.shield||0)*2;else r.magnet=9+(G.player.magnet||0)*2;}
  }
 }
 function drawObstacle(c,o,t){
