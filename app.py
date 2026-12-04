@@ -1658,10 +1658,20 @@ async def fanfics_delete(request: Request):
         raise HTTPException(status_code=404, detail="not_found")
     if str(record.get("uid", "")) != str(user["id"]):
         raise HTTPException(status_code=403, detail="forbidden")
-    comment_ids = await store.cmd("ZRANGE", f"fic:{fic_id}:comments", 0, -1) or []
-    commands = [["DEL", f"fic:{fic_id}:comment:{cid}"] for cid in comment_ids]
+    chapter_ids = await store.cmd("ZRANGE", f"fic:{fic_id}:chapters", 0, -1) or []
+    commands = []
+    legacy_comment_ids = await store.cmd("ZRANGE", f"fic:{fic_id}:comments", 0, -1) or []
+    commands.extend([["DEL", f"fic:{fic_id}:comment:{cid}"] for cid in legacy_comment_ids])
+    commands.append(["DEL", f"fic:{fic_id}:comments"])
+    for chapter_id in chapter_ids:
+        comment_ids = await store.cmd("ZRANGE", f"fic:{fic_id}:chapter:{chapter_id}:comments", 0, -1) or []
+        commands.extend([["DEL", f"fic:{fic_id}:chapter:{chapter_id}:comment:{cid}"] for cid in comment_ids])
+        commands.extend([
+            ["DEL", f"fic:{fic_id}:chapter:{chapter_id}:comments"],
+            ["DEL", f"fic:{fic_id}:chapter:{chapter_id}"],
+        ])
     commands.extend([
-        ["DEL", f"fic:{fic_id}:comments"],
+        ["DEL", f"fic:{fic_id}:chapters"],
         ["DEL", f"fic:{fic_id}"],
         ["ZREM", "fic:all", fic_id],
     ])
