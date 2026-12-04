@@ -241,10 +241,18 @@ async function start() {
 function joinView() {
   const c = S.cfg;
   if (S.joinEdit && S.app) { S.joinRole = S.app.role; S.joinWish = S.app.wish; }
+  const groups = (c.role_groups || []).map(g => `<optgroup label="${esc(g.title)}">${g.roles.map(r => {
+    const marker = r.status ? ' ' + r.status : '';
+    const statusText = r.status === '🎄' ? ' — роль администратора' : r.status === '🎉' ? ' — роль занята' : r.status === '🎊' ? ' — роль забронирована' : r.status === '🖤' ? ' — особый статус' : '';
+    return `<option value="${esc(r.name)}" ${r.name === S.joinRole ? 'selected' : ''}>${esc(r.name + marker + statusText)}</option>`;
+  }).join('')}</optgroup>`).join('');
   mount(`<div class="page nonav">
     <div class="row"><div><div class="sub">Тебя пока нет в чате</div><h1>Вступление в чат</h1></div><div class="badge" style="background:var(--lav)">Новичок</div></div>
-    <span class="lbl">1. Кто ты в чате</span>
-    <div class="chips">${c.roles.map((r, i) => `<button type="button" class="chip ${r === S.joinRole ? 'on' : ''}" data-i="${i}">${esc(r)}</button>`).join('')}</div>
+    <span class="lbl">1. Выбери персонажа</span>
+    <select id="join-role" class="input" style="width:100%;min-height:48px;margin:8px 0 16px;background:var(--card);color:var(--text);border:1px solid var(--line);border-radius:12px;padding:10px;font:inherit">
+      <option value="">Выбери роль из списка…</option>${groups}
+    </select>
+    <div class="note" style="margin:-6px 0 14px">🎉 — роль занята · 🎄 — роль администратора · 🎊 — роль забронирована · без отметки — свободна</div>
     <span class="lbl">2. Правила чата</span>
     <div class="card rules">${c.rules.map((r, i) => `<p><b>${i + 1}</b><span>${esc(r)}</span></p>`).join('')}</div>
     <label class="check"><input type="checkbox" id="agree"><span>С правилами ознакомился(ась) и согласен(на)</span></label>
@@ -254,12 +262,10 @@ function joinView() {
     <button type="button" class="btn off" id="send">${S.joinEdit ? 'Сохранить анкету' : 'Отправить заявку'}</button>
     <div class="note" style="text-align:center;margin-top:10px">Заявку рассмотрит админ чата.</div>
   </div>`);
-  const btn = $('#send'), agree = $('#agree'), wish = $('#wish');
+  const btn = $('#send'), agree = $('#agree'), wish = $('#wish'), role = $('#join-role');
+  if (S.joinRole) role.value = S.joinRole;
   const refresh = () => btn.classList.toggle('off', !(S.joinRole && agree.checked));
-  $app.querySelectorAll('.chip').forEach(ch => ch.onclick = () => {
-    S.joinRole = c.roles[+ch.dataset.i];
-    $app.querySelectorAll('.chip').forEach(x => x.classList.toggle('on', x === ch)); refresh();
-  });
+  role.onchange = () => { S.joinRole = role.value; refresh(); };
   agree.onchange = refresh; wish.oninput = () => S.joinWish = wish.value; refresh();
   btn.onclick = async () => {
     if (btn.classList.contains('off') || btn.dataset.busy) return;
