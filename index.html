@@ -779,19 +779,22 @@ function cleanFicHtml(input) {
   const raw = String(input || '');
   if (!/[<][a-z][^>]*>/i.test(raw)) return esc(raw).replace(/\r?\n/g, '<br>');
   const doc = new DOMParser().parseFromString(raw, 'text/html');
-  const allowed = new Set(['B','STRONG','I','EM','U','S','STRIKE','BR','P','DIV','BLOCKQUOTE','UL','OL','LI','SPAN']);
+  const allowed = new Set(['B','STRONG','I','EM','U','S','STRIKE','BR','P','DIV','BLOCKQUOTE','UL','OL','LI','SPAN','FONT']);
   function walk(node) {
     if (node.nodeType === Node.TEXT_NODE) return esc(node.nodeValue);
     if (node.nodeType !== Node.ELEMENT_NODE) return '';
     const tag = node.tagName;
+    const outputTag = tag === 'FONT' ? 'SPAN' : tag;
     const children = Array.from(node.childNodes).map(walk).join('');
     if (!allowed.has(tag)) return children;
     let attrs = '';
-    if (tag === 'SPAN') {
+    if (tag === 'SPAN' || tag === 'FONT') {
       const styles = [];
-      const family = (node.style.fontFamily || '').replace(/[^a-zA-Z0-9 ,'-]/g, '').slice(0,60);
-      const size = parseInt(node.style.fontSize, 10);
-      const color = node.style.color || '';
+      const family = (node.style.fontFamily || node.getAttribute('face') || '').replace(/[^a-zA-Z0-9 ,'-]/g, '').slice(0,60);
+      const sizeRaw = parseInt(node.style.fontSize, 10);
+      const legacySize = {'1':10,'2':12,'3':15,'4':18,'5':24,'6':32,'7':40}[node.getAttribute('size') || ''];
+      const size = sizeRaw || legacySize;
+      const color = node.style.color || node.getAttribute('color') || '';
       const align = node.style.textAlign || '';
       if (family) styles.push('font-family:' + family);
       if (size >= 10 && size <= 48) styles.push('font-size:' + size + 'px');
@@ -799,7 +802,7 @@ function cleanFicHtml(input) {
       if (['left','center','right','justify'].includes(align)) styles.push('text-align:' + align);
       if (styles.length) attrs = ' style="' + esc(styles.join(';')) + '"';
     }
-    return '<' + tag.toLowerCase() + attrs + '>' + children + '</' + tag.toLowerCase() + '>';
+    return '<' + outputTag.toLowerCase() + attrs + '>' + children + '</' + outputTag.toLowerCase() + '>';
   }
   return Array.from(doc.body.childNodes).map(walk).join('');
 }
