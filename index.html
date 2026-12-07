@@ -627,17 +627,17 @@ async function gameOver(){
  G.running=false;const run=G.run,dist=Math.floor(run.dist/10),coins=run.got,ov=$('#govr'),score=dist+coins*10;
  ov.style.display='flex';ov.innerHTML='<h2>Пробег завершён!</h2><div style="font-size:15px;font-weight:700">'+fmt(dist)+' м · '+coins+' монет · '+fmt(score)+' очков</div><div class="note" id="saveinfo">Сохраняю…</div><button type="button" class="btn" id="again">Ещё раз</button>';$('#again').onclick=gameStart;
  if(run.t<1||dist<1){$('#saveinfo').textContent='';return;}
- try{const r=await api('/api/game/run',{distance:dist,coins,duration:Math.round(run.t*100)/100});G.player=r.state;const si=$('#saveinfo');if(si)si.textContent=r.record?'Новый рекорд!':'Сохранено';if(S.tab==='game'){renderPanel();updateHud();}}
+ try{const r=await api('/api/game/run',{distance:dist,coins,duration:Math.round(run.t*100)/100});G.player=r.state;const si=$('#saveinfo');if(si)si.textContent=(r.record?'Новый рекорд! · ':'')+'Сохранено · всего '+fmt(r.state.meters||0)+' м';if(S.tab==='game'){renderPanel();updateHud();}}
  catch(e){const si=$('#saveinfo');if(si)si.textContent='Не удалось сохранить результат';}
 }
-function updateHud(){if(!G.hud.coins)return;G.hud.coins.textContent=fmt(G.player.coins);G.hud.rec.textContent=fmt(G.player.best)+' м';}
+function updateHud(){if(!G.hud.coins)return;G.hud.coins.textContent=fmt(G.player.coins);G.hud.rec.textContent=fmt(G.player.best)+' м';if(G.hud.meters)G.hud.meters.textContent=fmt(G.player.meters||0);}
 async function showGame(){
  loading('game');try{G.player=await api('/api/game/state');}catch(e){return fail(e,'game');}
  mount(`<div class="page">
- <div class="hud"><div style="display:flex;align-items:center;gap:8px">${ICON.coin}<div class="v" id="hc">${fmt(G.player.coins)}</div></div><div style="text-align:center"><div class="sub" style="font-size:12px">Дистанция</div><div class="v" id="hd">0 м</div></div><div style="text-align:right"><div class="sub" style="font-size:12px">Рекорд</div><div class="v" id="hr" style="color:var(--lime)">${fmt(G.player.best)} м</div></div></div>
+ <div class="hud"><div style="display:flex;align-items:center;gap:8px">${ICON.coin}<div class="v" id="hc">${fmt(G.player.coins)}</div></div><div style="text-align:center"><div class="sub" style="font-size:12px">Дистанция</div><div class="v" id="hd">0 м</div></div><div style="text-align:right"><div class="sub" style="font-size:12px">Рекорд</div><div class="v" id="hr" style="color:var(--lime)">${fmt(G.player.best)} м</div><div class="sub" style="font-size:11px">Всего: <span id="hm">${fmt(G.player.meters||0)}</span> м</div></div></div>
  <div class="gwrap" id="gw"><canvas id="cv"></canvas>${G.player.char==='unicorn'?'<button type="button" class="game-magic" id="magic">✨ Магия</button>':''}<div class="govr" id="govr"><h2>Пони-раннер</h2><div class="note">Прыгай через ловушки, собирай монеты и магические бонусы. Пегас умеет прыгать дважды!</div><button type="button" class="btn" id="play">Играть</button></div></div>
  <div class="note mt2">🌲 Дерево · 🪨 Камень · ▲ Шипы · 📦 Ящики · 🪽 Летающие враги. Единорог разбивает только дерево.</div><div id="panel"></div></div>`,'game');
- G.hud={coins:$('#hc'),dist:$('#hd'),rec:$('#hr')};setupCanvas();$('#play').onclick=e=>{e.stopPropagation();gameStart();};
+ G.hud={coins:$('#hc'),meters:$('#hm'),dist:$('#hd'),rec:$('#hr')};setupCanvas();$('#play').onclick=e=>{e.stopPropagation();gameStart();};
  $('#gw').addEventListener('pointerdown',e=>{if(e.target.closest('button'))return;e.preventDefault();jump();});const magic=$('#magic');if(magic)magic.onclick=e=>{e.stopPropagation();castMagic();};renderPanel();
 }
 document.addEventListener('keydown',e=>{if((e.code==='Space'||e.code==='ArrowUp')&&G.running){e.preventDefault();jump();}else if((e.code==='KeyX'||e.code==='KeyE')&&G.running){e.preventDefault();castMagic();}});
@@ -670,14 +670,14 @@ async function showLeaders(period) {
   period = period || 'week'; loading('leaders');
   let d; try { d = await api('/api/leaders', { period }); } catch (e) { return fail(e, 'leaders'); }
   const top = d.top, me = d.me;
-  const slot = (p, cls, h, n) => p ? `<div class="c ${cls}">${cls === 'first' ? ICON.crown : ''}${avatar(p.id, p.name, cls === 'first' ? 68 : 52)}<div class="nm">${esc(p.name)}</div><div class="pt">${fmt(p.score)}</div><div class="bl" style="height:${h}px">${n}</div></div>` : '<div class="c"></div>';
+  const slot = (p, cls, h, n) => p ? `<div class="c ${cls}">${cls === 'first' ? ICON.crown : ''}${avatar(p.id, p.name, cls === 'first' ? 68 : 52)}<div class="nm">${esc(p.name)}</div><div class="pt">${fmt(p.score)}</div><div class="sub" style="font-size:11px">${fmt(p.meters||0)} м</div><div class="bl" style="height:${h}px">${n}</div></div>` : '<div class="c"></div>';
   const inTop = top.some(t => t.id === me.id);
   mount(`<div class="page">
     <div class="sub">Очки за игру-раннер</div><h1>Лидеры</h1>
     <div class="seg mt2" style="margin-top:16px"><button type="button" data-p="week" class="${period === 'week' ? 'on' : ''}">Неделя</button><button type="button" data-p="all" class="${period === 'all' ? 'on' : ''}">Всё время</button></div>
     ${top.length ? `<div class="podium">${slot(top[1], '', 64, 2)}${slot(top[0], 'first', 96, 1)}${slot(top[2], '', 44, 3)}</div>` : '<div class="card note mt" style="font-size:14px;text-align:center">Пока никто не сыграл. Открой «Игру» и стань первым.</div>'}
-    <div class="stack" style="margin-top:12px">${top.slice(3).map((p, i) => `<div class="person ${p.id === me.id ? 'me' : ''}"><div class="rk">${i + 4}</div>${avatar(p.id, p.name, 36)}<div class="t"><div class="n">${esc(p.name)}</div><div class="s">уровень ${p.level}</div></div><div style="font-size:15px;font-weight:800">${fmt(p.score)}</div></div>`).join('')}</div>
-    ${!inTop ? `<div class="person me" style="margin-top:12px"><div class="rk" style="color:var(--lime)">${me.rank || '–'}</div>${avatar(me.id, me.name, 36)}<div class="t"><div class="n">Ты</div><div class="s">уровень ${me.level}</div></div><div style="font-size:15px;font-weight:800;color:var(--lime)">${fmt(me.score)}</div></div>` : ''}
+    <div class="stack" style="margin-top:12px">${top.slice(3).map((p, i) => `<div class="person ${p.id === me.id ? 'me' : ''}"><div class="rk">${i + 4}</div>${avatar(p.id, p.name, 36)}<div class="t"><div class="n">${esc(p.name)}</div><div class="s">уровень ${p.level} · ${fmt(p.meters||0)} м</div></div><div style="font-size:15px;font-weight:800">${fmt(p.score)}</div></div>`).join('')}</div>
+    ${!inTop ? `<div class="person me" style="margin-top:12px"><div class="rk" style="color:var(--lime)">${me.rank || '–'}</div>${avatar(me.id, me.name, 36)}<div class="t"><div class="n">Ты</div><div class="s">уровень ${me.level} · ${fmt(me.meters||0)} м</div></div><div style="font-size:15px;font-weight:800;color:var(--lime)">${fmt(me.score)}</div></div>` : ''}
   </div>`, 'leaders');
   $app.querySelectorAll('.seg [data-p]').forEach(b => b.onclick = () => showLeaders(b.dataset.p));
 }
