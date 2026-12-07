@@ -670,20 +670,7 @@ async function showLeaders(period) {
   period = period || 'week'; loading('leaders');
   let d; try { d = await api('/api/leaders', { period }); } catch (e) { return fail(e, 'leaders'); }
   const top = d.top, me = d.me;
-  const awardInfo = {
-    'Слабак? Да ты разогнался!': '🥉 Бронзовая медаль. Получи 1 000 очков в игре-раннер.',
-    'Мощь': '💪 Серебряная медаль. Получи 5 000 очков в игре-раннер.',
-    'Герой района': '🦸 Получи 15 000 очков в игре-раннер.',
-    'Гроза пикселей': '⚡ Получи 30 000 очков в игре-раннер.',
-    'Легенда': '👑 Высшая медаль. Получи 50 000 очков в игре-раннер.',
-    'Первые километры': '👟 Пробеги в сумме 1 000 метров.',
-    'Неутомимый копытный': '🏃 Пробеги в сумме 10 000 метров.',
-    'Асфальтоукладчик': '🛣️ Пробеги в сумме 50 000 метров.',
-    'Монетный магнат': '🪙 Заработай в сумме 500 монет.',
-    'Денежный дракон': '🐉 Заработай в сумме 5 000 монет.'
-  };
-  const awardButton = a => `<button type="button" class="badge award-chip" data-award="${esc(a.title)}" aria-label="Подробнее: ${esc(a.title)}" style="background:var(--gold);border:0;cursor:pointer">${a.icon} ${esc(a.title)}</button>`;
-  const medals = p => (p.medals||[]).map(awardButton).join('');
+  const medals = p => (p.medals||[]).map(m=>`<span title="${esc(m.title)}" style="display:inline-block;margin:3px;font-size:17px">${m.icon}</span>`).join('');
   const slot = (p, cls, h, n) => p ? `<div class="c ${cls}">${cls === 'first' ? ICON.crown : ''}${avatar(p.id, p.name, cls === 'first' ? 68 : 52)}<div class="nm">${esc(p.name)}</div><div>${medals(p)}</div><div class="pt">${fmt(p.score)}</div><div class="sub" style="font-size:11px">${fmt(p.meters||0)} м</div><div class="bl" style="height:${h}px">${n}</div></div>` : '<div class="c"></div>';
   const inTop = top.some(t => t.id === me.id);
   mount(`<div class="page">
@@ -694,15 +681,9 @@ async function showLeaders(period) {
     ${!inTop ? `<div class="person me" style="margin-top:12px"><div class="rk" style="color:var(--lime)">${me.rank || '–'}</div>${avatar(me.id, me.name, 36)}<div class="t"><div class="n">Ты</div><div>${medals(me)}</div><div class="s">уровень ${me.level} · ${fmt(me.meters||0)} м</div></div><div style="font-size:15px;font-weight:800;color:var(--lime)">${fmt(me.score)}</div></div>` : ''}
   </div>`, 'leaders');
   const ach = me.achievements||[];
-  const achHtml = ach.length ? ach.map(awardButton).join('') : '<span class="note">Пока нет достижений. Бегай, собирай монеты и открывай награды!</span>';
-  const achBox = `<div class="lbl mt">Мои достижения</div><div class="card" style="display:flex;flex-wrap:wrap;gap:8px">${achHtml}<div id="award-detail" class="note" style="display:none;flex-basis:100%;margin-top:8px;padding:12px;background:rgba(255,255,255,.06);border-radius:12px"></div></div>`;
+  const achHtml = ach.length ? ach.map(a=>`<span class="badge" style="background:var(--gold)">${a.icon} ${esc(a.title)}</span>`).join('') : '<span class="note">Пока нет достижений. Бегай, собирай монеты и открывай награды!</span>';
+  const achBox = `<div class="lbl mt">Мои достижения</div><div class="card" style="display:flex;flex-wrap:wrap;gap:8px">${achHtml}</div>`;
   const page = $app.querySelector('.page'); if(page) page.insertAdjacentHTML('beforeend', achBox);
-  $app.querySelectorAll('[data-award]').forEach(b => b.onclick = () => {
-    const box = $('#award-detail'); if(!box) return;
-    const name = b.dataset.award;
-    box.textContent = name + ' — ' + (awardInfo[name] || 'Награда за успехи в игре.');
-    box.style.display = 'block';
-  });
   $app.querySelectorAll('.seg [data-p]').forEach(b => b.onclick = () => showLeaders(b.dataset.p));
 }
 
