@@ -670,15 +670,20 @@ async function showLeaders(period) {
   period = period || 'week'; loading('leaders');
   let d; try { d = await api('/api/leaders', { period }); } catch (e) { return fail(e, 'leaders'); }
   const top = d.top, me = d.me;
-  const slot = (p, cls, h, n) => p ? `<div class="c ${cls}">${cls === 'first' ? ICON.crown : ''}${avatar(p.id, p.name, cls === 'first' ? 68 : 52)}<div class="nm">${esc(p.name)}</div><div class="pt">${fmt(p.score)}</div><div class="sub" style="font-size:11px">${fmt(p.meters||0)} м</div><div class="bl" style="height:${h}px">${n}</div></div>` : '<div class="c"></div>';
+  const medals = p => (p.medals||[]).map(m=>`<span title="${esc(m.title)}" style="display:inline-block;margin:3px;font-size:17px">${m.icon}</span>`).join('');
+  const slot = (p, cls, h, n) => p ? `<div class="c ${cls}">${cls === 'first' ? ICON.crown : ''}${avatar(p.id, p.name, cls === 'first' ? 68 : 52)}<div class="nm">${esc(p.name)}</div><div>${medals(p)}</div><div class="pt">${fmt(p.score)}</div><div class="sub" style="font-size:11px">${fmt(p.meters||0)} м</div><div class="bl" style="height:${h}px">${n}</div></div>` : '<div class="c"></div>';
   const inTop = top.some(t => t.id === me.id);
   mount(`<div class="page">
     <div class="sub">Очки за игру-раннер</div><h1>Лидеры</h1>
     <div class="seg mt2" style="margin-top:16px"><button type="button" data-p="week" class="${period === 'week' ? 'on' : ''}">Неделя</button><button type="button" data-p="all" class="${period === 'all' ? 'on' : ''}">Всё время</button></div>
     ${top.length ? `<div class="podium">${slot(top[1], '', 64, 2)}${slot(top[0], 'first', 96, 1)}${slot(top[2], '', 44, 3)}</div>` : '<div class="card note mt" style="font-size:14px;text-align:center">Пока никто не сыграл. Открой «Игру» и стань первым.</div>'}
-    <div class="stack" style="margin-top:12px">${top.slice(3).map((p, i) => `<div class="person ${p.id === me.id ? 'me' : ''}"><div class="rk">${i + 4}</div>${avatar(p.id, p.name, 36)}<div class="t"><div class="n">${esc(p.name)}</div><div class="s">уровень ${p.level} · ${fmt(p.meters||0)} м</div></div><div style="font-size:15px;font-weight:800">${fmt(p.score)}</div></div>`).join('')}</div>
-    ${!inTop ? `<div class="person me" style="margin-top:12px"><div class="rk" style="color:var(--lime)">${me.rank || '–'}</div>${avatar(me.id, me.name, 36)}<div class="t"><div class="n">Ты</div><div class="s">уровень ${me.level} · ${fmt(me.meters||0)} м</div></div><div style="font-size:15px;font-weight:800;color:var(--lime)">${fmt(me.score)}</div></div>` : ''}
+    <div class="stack" style="margin-top:12px">${top.slice(3).map((p, i) => `<div class="person ${p.id === me.id ? 'me' : ''}"><div class="rk">${i + 4}</div>${avatar(p.id, p.name, 36)}<div class="t"><div class="n">${esc(p.name)}</div><div>${medals(p)}</div><div class="s">уровень ${p.level} · ${fmt(p.meters||0)} м</div></div><div style="font-size:15px;font-weight:800">${fmt(p.score)}</div></div>`).join('')}</div>
+    ${!inTop ? `<div class="person me" style="margin-top:12px"><div class="rk" style="color:var(--lime)">${me.rank || '–'}</div>${avatar(me.id, me.name, 36)}<div class="t"><div class="n">Ты</div><div>${medals(me)}</div><div class="s">уровень ${me.level} · ${fmt(me.meters||0)} м</div></div><div style="font-size:15px;font-weight:800;color:var(--lime)">${fmt(me.score)}</div></div>` : ''}
   </div>`, 'leaders');
+  const ach = me.achievements||[];
+  const achHtml = ach.length ? ach.map(a=>`<span class="badge" style="background:var(--gold)">${a.icon} ${esc(a.title)}</span>`).join('') : '<span class="note">Пока нет достижений. Бегай, собирай монеты и открывай награды!</span>';
+  const achBox = `<div class="lbl mt">Мои достижения</div><div class="card" style="display:flex;flex-wrap:wrap;gap:8px">${achHtml}</div>`;
+  const page = $app.querySelector('.page'); if(page) page.insertAdjacentHTML('beforeend', achBox);
   $app.querySelectorAll('.seg [data-p]').forEach(b => b.onclick = () => showLeaders(b.dataset.p));
 }
 
