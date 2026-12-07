@@ -1316,25 +1316,25 @@ async def leaders(request: Request):
     def level(n):
         return 1 + int(lifes[n] or 0) // 100
 
-    top = [
-        {
-            "id": i,
-            "name": names[n] or f"ID {i}",
-            "score": top_scores[n],
-            "level": level(n),
-            "meters": total_meters(n),
-        }
-        for n, i in enumerate(top_ids)
-    ]
+    def honors(n, points):
+        points = int(points or 0)
+        tiers = [(1000, "Слабак? Да ты разогнался!", "🥉"), (5000, "Мощь", "💪"), (15000, "Герой района", "🦸"), (30000, "Гроза пикселей", "⚡"), (50000, "Легенда", "👑")]
+        medals = [{"title": title, "icon": icon} for threshold, title, icon in tiers if points >= threshold]
+        meters_count, life_count = total_meters(n), int(lifes[n] or 0)
+        achievements = []
+        for threshold, title, icon in [(1000, "Первые километры", "👟"), (10000, "Неутомимый копытный", "🏃"), (50000, "Асфальтоукладчик", "🛣️")]:
+            if meters_count >= threshold: achievements.append({"title": title, "icon": icon})
+        for threshold, title, icon in [(500, "Монетный магнат", "🪙"), (5000, "Денежный дракон", "🐉")]:
+            if life_count >= threshold: achievements.append({"title": title, "icon": icon})
+        return medals, achievements
 
-    me = {
-        "id": uid,
-        "name": names[-1] or user_name(user),
-        "rank": (int(rank) + 1) if rank is not None else None,
-        "score": int(float(score)) if score is not None else 0,
-        "level": level(len(ids) - 1),
-        "meters": total_meters(len(ids) - 1),
-    }
+    top = []
+    for n, i in enumerate(top_ids):
+        medals, achievements = honors(n, top_scores[n])
+        top.append({"id": i, "name": names[n] or f"ID {i}", "score": top_scores[n], "level": level(n), "meters": total_meters(n), "medals": medals, "achievements": achievements})
+    my_score = int(float(score)) if score is not None else 0
+    my_medals, my_achievements = honors(len(ids) - 1, my_score)
+    me = {"id": uid, "name": names[-1] or user_name(user), "rank": (int(rank) + 1) if rank is not None else None, "score": my_score, "level": level(len(ids) - 1), "meters": total_meters(len(ids) - 1), "medals": my_medals, "achievements": my_achievements}
 
     return {"period": period, "top": top, "me": me}
 
