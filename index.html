@@ -109,6 +109,17 @@ textarea,input[type=text]{width:100%;background:var(--card);color:var(--text);bo
 .fic-actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .fic-actions .btn{flex:1;min-width:130px}
 .fic-textarea{min-height:180px;resize:vertical}
+
+.fic-toolbar{display:flex;flex-wrap:wrap;gap:6px;padding:8px;background:var(--card);border:1px solid var(--line);border-radius:12px}
+.fic-toolbar button,.fic-toolbar select,.fic-color{min-height:34px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--text);padding:5px 8px;font:inherit}
+.fic-toolbar button{min-width:34px}
+.fic-color{display:flex;align-items:center;gap:5px;font-size:12px}
+.fic-color input{width:24px;height:24px;padding:0;border:0;background:transparent}
+.fic-editor{min-height:220px;max-height:55vh;overflow:auto;padding:14px;border:1px solid var(--line);border-radius:12px;background:var(--bg);color:var(--text);font-size:15px;line-height:1.6;overflow-wrap:anywhere}
+.fic-editor:empty:before{content:attr(data-placeholder);color:var(--muted);pointer-events:none}
+.fic-body{white-space:normal}
+.fic-body p,.fic-body div{margin:0 0 .65em}
+
 .modal{position:fixed;inset:0;z-index:50;background:rgba(10,8,20,.88);display:flex;flex-direction:column;align-items:center;justify-content:center;padding:20px;gap:12px;overflow:auto}
 .modal .box{width:100%;max-width:440px;display:flex;flex-direction:column;gap:12px}
 .modal img{width:100%;max-height:60vh;object-fit:contain;border-radius:16px;background:var(--card)}
@@ -763,18 +774,70 @@ function fanficsView() {
     } catch (e) { toast('Не получилось загрузить'); }
   };
 }
+
+function cleanFicHtml(input) {
+  const raw = String(input || '');
+  if (!/[<][a-z][^>]*>/i.test(raw)) return esc(raw).replace(/\r?\n/g, '<br>');
+  const doc = new DOMParser().parseFromString(raw, 'text/html');
+  const allowed = new Set(['B','STRONG','I','EM','U','S','STRIKE','BR','P','DIV','BLOCKQUOTE','UL','OL','LI','SPAN']);
+  function walk(node) {
+    if (node.nodeType === Node.TEXT_NODE) return esc(node.nodeValue);
+    if (node.nodeType !== Node.ELEMENT_NODE) return '';
+    const tag = node.tagName;
+    const children = Array.from(node.childNodes).map(walk).join('');
+    if (!allowed.has(tag)) return children;
+    let attrs = '';
+    if (tag === 'SPAN') {
+      const styles = [];
+      const family = (node.style.fontFamily || '').replace(/[^a-zA-Z0-9 ,'-]/g, '').slice(0,60);
+      const size = parseInt(node.style.fontSize, 10);
+      const color = node.style.color || '';
+      const align = node.style.textAlign || '';
+      if (family) styles.push('font-family:' + family);
+      if (size >= 10 && size <= 48) styles.push('font-size:' + size + 'px');
+      if (/^#[0-9a-f]{6}$/i.test(color)) styles.push('color:' + color);
+      if (['left','center','right','justify'].includes(align)) styles.push('text-align:' + align);
+      if (styles.length) attrs = ' style="' + esc(styles.join(';')) + '"';
+    }
+    return '<' + tag.toLowerCase() + attrs + '>' + children + '</' + tag.toLowerCase() + '>';
+  }
+  return Array.from(doc.body.childNodes).map(walk).join('');
+}
+function ficEditorMarkup(id, value) {
+  return '<div class="fic-toolbar">' +
+    '<button type="button" data-cmd="bold"><b>B</b></button><button type="button" data-cmd="italic"><i>I</i></button><button type="button" data-cmd="underline"><u>U</u></button><button type="button" data-cmd="strikeThrough"><s>S</s></button>' +
+    '<select data-font aria-label="Шрифт"><option value="Arial">Arial</option><option value="Georgia">Georgia</option><option value="Times New Roman">Times</option><option value="Verdana">Verdana</option><option value="Courier New">Courier</option></select>' +
+    '<select data-size aria-label="Размер"><option value="3">Обычный</option><option value="2">Маленький</option><option value="4">Большой</option><option value="5">Очень большой</option></select>' +
+    '<label class="fic-color" title="Цвет текста">Цвет <input type="color" data-color value="#ffffff"></label>' +
+    '<button type="button" data-cmd="justifyLeft">≡</button><button type="button" data-cmd="justifyCenter">☰</button><button type="button" data-cmd="justifyRight">≡</button>' +
+    '</div><div class="fic-editor" id="' + id + '" contenteditable="true" data-placeholder="Текст главы…">' + cleanFicHtml(value || '') + '</div>';
+}
+function bindFicEditor(root, id) {
+  const editor = $('#' + id, root);
+  root.querySelectorAll('.fic-toolbar [data-cmd]').forEach(btn => btn.addEventListener('mousedown', e => e.preventDefault()));
+  root.querySelectorAll('.fic-toolbar [data-cmd]').forEach(btn => btn.onclick = () => { editor.focus(); document.execCommand(btn.dataset.cmd, false, null); });
+  const font = root.querySelector('[data-font]');
+  font.onchange = () => { editor.focus(); document.execCommand('fontName', false, font.value); };
+  const size = root.querySelector('[data-size]');
+  size.onchange = () => { editor.focus(); document.execCommand('fontSize', false, size.value); };
+  const color = root.querySelector('[data-color]');
+  color.oninput = () => { editor.focus(); document.execCommand('foreColor', false, color.value); };
+  return editor;
+}
+
 function createFanficModal() {
   const m = document.createElement('div'); m.className = 'modal';
   m.innerHTML = '<div class="box"><h2>Новый фанфик</h2>' +
     '<input type="text" id="fic-title" maxlength="120" placeholder="Название истории">' +
     '<input type="text" id="fic-chapter-title" maxlength="120" placeholder="Название первой главы" value="Глава 1">' +
-    '<textarea class="fic-textarea" id="fic-body" maxlength="20000" placeholder="Текст первой главы…"></textarea>' +
+    ficEditorMarkup('fic-body', '') +
     '<button type="button" class="btn" id="fic-publish">Опубликовать</button><button type="button" class="btn ghost" id="fic-cancel">Отмена</button></div>';
   document.body.appendChild(m);
+  bindFicEditor(m, 'fic-body');
   $('#fic-cancel', m).onclick = () => m.remove();
   $('#fic-publish', m).onclick = async () => {
     const b = $('#fic-publish', m), title = $('#fic-title', m).value.trim(),
-      chapter_title = $('#fic-chapter-title', m).value.trim(), body = $('#fic-body', m).value.trim();
+      chapter_title = $('#fic-chapter-title', m).value.trim(), body = cleanFicHtml($('#fic-body', m).innerHTML).trim();
     if (title.length < 2 || body.length < 10) return toast('Добавь название и текст (от 10 символов)');
     if (b.dataset.busy) return; b.dataset.busy = '1'; b.textContent = 'Публикую…';
     try { await api('/api/fanfics/create', { title, chapter_title, body }); m.remove(); toast('Фанфик опубликован'); showFanfics(); }
@@ -819,12 +882,13 @@ function chapterModal(f, chapter) {
   const m = document.createElement('div'); m.className = 'modal';
   m.innerHTML = '<div class="box"><h2>' + (chapter ? 'Редактировать главу' : 'Новая глава') + '</h2>' +
     '<input type="text" id="chapter-title" maxlength="120" placeholder="Название главы" value="' + (chapter ? esc(chapter.title) : '') + '">' +
-    '<textarea class="fic-textarea" id="chapter-body" maxlength="20000" placeholder="Текст главы…">' + (chapter ? esc(chapter.body) : '') + '</textarea>' +
+    ficEditorMarkup('chapter-body', chapter ? chapter.body : '') +
     '<button type="button" class="btn" id="savechapter">Сохранить</button><button type="button" class="btn ghost" id="cancelchapter">Отмена</button></div>';
   document.body.appendChild(m);
+  const editor = bindFicEditor(m, 'chapter-body');
   $('#cancelchapter', m).onclick = () => m.remove();
   $('#savechapter', m).onclick = async () => {
-    const b = $('#savechapter', m), title = $('#chapter-title', m).value.trim(), body = $('#chapter-body', m).value.trim();
+    const b = $('#savechapter', m), title = $('#chapter-title', m).value.trim(), body = cleanFicHtml(editor.innerHTML).trim();
     if (!title || body.length < 10) return toast('Укажи название и текст главы (от 10 символов)');
     if (b.dataset.busy) return; b.dataset.busy = '1'; b.textContent = 'Сохраняю…';
     try {
@@ -848,7 +912,7 @@ function fanficChapterView(f, chapter, comments, canEdit) {
   mount('<div class="page"><button type="button" class="btn ghost" id="backchapters" style="width:auto;padding:0">← К главам</button>' +
     '<div class="sub mt2">' + esc(f.title) + ' · Автор: ' + esc(f.name) + '</div><h1>' + esc(chapter.title) + '</h1>' +
     (canEdit ? '<button type="button" class="btn sm mt" id="editchapter">Редактировать главу</button>' : '') +
-    '<div class="card fic-body mt2">' + esc(chapter.body) + '</div>' +
+    '<div class="card fic-body mt2">' + cleanFicHtml(chapter.body) + '</div>' +
     '<div class="lbl mt2">Комментарии к главе · ' + comments.length + '</div>' +
     '<div class="stack" id="fic-comments">' + (commentHtml || '<div class="note">Комментариев пока нет. Будь первым!</div>') + '</div>' +
     '<div class="stack mt2"><textarea id="fic-comment-text" rows="3" maxlength="1500" placeholder="Написать комментарий к этой главе…"></textarea><button type="button" class="btn sm" id="sendficcomment">Отправить комментарий</button></div></div>', 'fanfics');
