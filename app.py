@@ -1120,6 +1120,7 @@ def parse_player(flat):
         "shield": min(UPGRADE_MAX, int(d.get("shield", 0))),
         "magnet": min(UPGRADE_MAX, int(d.get("magnet", 0))),
         "best": int(d.get("best", 0)),
+        "meters": int(d.get("meters", d.get("best", 0))),
     }
 
 
@@ -1149,6 +1150,7 @@ def player_view(p):
         "magnet_max": UPGRADE_MAX,
         "magnet_cost": upgrade_cost("magnet", p["magnet"]),
         "best": p["best"],
+        "meters": p["meters"],
         "chars": [{"id": k, "price": v} for k, v in CHARS.items()],
     }
 
@@ -1203,9 +1205,14 @@ async def game_run(request: Request):
     wk = f"lb:week:{week_key()}"
 
     prev = await load_player(uid)
+    # Для старых игроков переносим сохранённый рекорд в накопленные метры как минимум.
+    if prev["meters"] == 0 and prev["best"] > 0:
+        await store.cmd("HSETNX", f"p:{uid}", "meters", prev["best"])
+        prev["meters"] = prev["best"]
     record = dist > prev["best"]
 
     cmds = [
+        ["HINCRBY", f"p:{uid}", "meters", dist],
         ["HSET", "names", uid, user_name(user)],
         ["HINCRBY", f"p:{uid}", "coins", coins],
         ["HINCRBY", f"p:{uid}", "life", coins],
@@ -1297,10 +1304,15 @@ async def leaders(request: Request):
     top_scores = [int(float(x)) for x in top_flat[1::2]]
 
     ids = top_ids + [uid]
-    cmds = [["HMGET", "names", *ids]] + [["HGET", f"p:{i}", "life"] for i in ids]
+    cmds = [["HMGET", "names", *ids]] + [["HGET", f"p:{i}", "life"] for i in ids] + [["HGET", f"p:{i}", "meters"] for i in ids] + [["HGET", f"p:{i}", "best"] for i in ids]
     res = await store.pipe(cmds)
     names = res[0]
-    lifes = res[1:]
+    lifes = res[1:len(ids) + 1]
+    meters = res[len(ids) + 1:2 * len(ids) + 1]
+    bests = res[2 * len(ids) + 1:3 * len(ids) + 1]
+
+    def total_meters(n):
+        return int(meters[n] or bests[n] or 0)
 
     def level(n):
         return 1 + int(lifes[n] or 0) // 100
@@ -1311,6 +1323,7 @@ async def leaders(request: Request):
             "name": names[n] or f"ID {i}",
             "score": top_scores[n],
             "level": level(n),
+            "meters": total_meters(n),
         }
         for n, i in enumerate(top_ids)
     ]
@@ -1321,6 +1334,7 @@ async def leaders(request: Request):
         "rank": (int(rank) + 1) if rank is not None else None,
         "score": int(float(score)) if score is not None else 0,
         "level": level(len(ids) - 1),
+        "meters": total_meters(len(ids) - 1),
     }
 
     return {"period": period, "top": top, "me": me}
