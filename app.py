@@ -1331,7 +1331,7 @@ async def leaders(request: Request):
     top = []
     for n, i in enumerate(top_ids):
         medals, achievements = honors(n, top_scores[n])
-        top.append({"id": i, "name": names[n] or f"ID {i}", "score": top_scores[n], "level": level(n), "meters": total_meters(n), "medals": medals, "achievements": achievements})
+        top.append({"id": i, "name": names[n] or f"ID {i}", "score": top_scores[n], "level": level(n), "meters": total_meters(n), "medals": medals})
     my_score = int(float(score)) if score is not None else 0
     my_medals, my_achievements = honors(len(ids) - 1, my_score)
     me = {"id": uid, "name": names[-1] or user_name(user), "rank": (int(rank) + 1) if rank is not None else None, "score": my_score, "level": level(len(ids) - 1), "meters": total_meters(len(ids) - 1), "medals": my_medals, "achievements": my_achievements}
