@@ -627,7 +627,7 @@ async function gameOver(){
  G.running=false;const run=G.run,dist=Math.floor(run.dist/10),coins=run.got,ov=$('#govr'),score=dist+coins*10;
  ov.style.display='flex';ov.innerHTML='<h2>Пробег завершён!</h2><div style="font-size:15px;font-weight:700">'+fmt(dist)+' м · '+coins+' монет · '+fmt(score)+' очков</div><div class="note" id="saveinfo">Сохраняю…</div><button type="button" class="btn" id="again">Ещё раз</button>';$('#again').onclick=gameStart;
  if(run.t<1||dist<1){$('#saveinfo').textContent='';return;}
- try{const r=await api('/api/game/run',{distance:dist,coins,duration:Math.round(run.t*100)/100});G.player=r.state;const si=$('#saveinfo');if(si)si.textContent=(r.record?'Новый рекорд! · ':'')+'Сохранено · всего '+fmt(r.state.meters||0)+' м';if(S.tab==='game'){renderPanel();updateHud();}}
+ try{const r=await api('/api/game/run',{distance:dist,coins,duration:Math.round(run.t*100)/100});G.player=r.state;const si=$('#saveinfo');if(si)si.textContent=(r.record?'Новый рекорд! · ':'')+'Сохранено · всего '+fmt(r.state.meters||0)+' м';if(S.tab==='game'){updateHud();renderPanel();updateHud();}}
  catch(e){const si=$('#saveinfo');if(si)si.textContent='Не удалось сохранить результат';}
 }
 function updateHud(){if(!G.hud.coins)return;G.hud.coins.textContent=fmt(G.player.coins);G.hud.rec.textContent=fmt(G.player.best)+' м';if(G.hud.meters)G.hud.meters.textContent=fmt(G.player.meters||0);}
