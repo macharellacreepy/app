@@ -1206,9 +1206,8 @@ async def game_run(request: Request):
 
     prev = await load_player(uid)
     # Для старых игроков переносим сохранённый рекорд в накопленные метры как минимум.
-    if prev["meters"] == 0 and prev["best"] > 0:
-        await store.cmd("HSETNX", f"p:{uid}", "meters", prev["best"])
-        prev["meters"] = prev["best"]
+    await store.cmd("HSETNX", f"p:{uid}", "meters", prev["best"])
+    prev["meters"] = max(prev["meters"], prev["best"])
     record = dist > prev["best"]
 
     cmds = [
