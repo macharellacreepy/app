@@ -307,12 +307,24 @@ SHOP_ITEMS = {
     "effect_rainbow": {"type":"effect","name":"Радужный след","icon":"🌈","rarity":"epic","price":1500},
     "effect_stars": {"type":"effect","name":"Звёздная пыль","icon":"🌟","rarity":"epic","price":1700},
     "effect_lightning": {"type":"effect","name":"Молния","icon":"⚡","rarity":"legendary","price":3500},
+    "pet_bunny": {"type":"pet","name":"Кролик-пушистик","icon":"🐰","rarity":"common","price":320},
+    "skin_mint": {"type":"skin","name":"Мятная свежесть","icon":"🍃","rarity":"common","price":280},
+    "effect_leaves": {"type":"effect","name":"Осенние листья","icon":"🍂","rarity":"common","price":300},
+    "pet_fox": {"type":"pet","name":"Лисёнок","icon":"🦊","rarity":"rare","price":750},
+    "skin_ocean": {"type":"skin","name":"Глубины океана","icon":"🌊","rarity":"rare","price":720},
+    "effect_bubbles": {"type":"effect","name":"Мыльные пузыри","icon":"🫧","rarity":"rare","price":780},
+    "pet_phoenix": {"type":"pet","name":"Феникс","icon":"🔥","rarity":"epic","price":1600},
+    "skin_galaxy": {"type":"skin","name":"Галактика","icon":"🌌","rarity":"epic","price":1500},
+    "effect_portal": {"type":"effect","name":"Портальный разлом","icon":"🌀","rarity":"epic","price":1750},
+    "pet_crystal": {"type":"pet","name":"Кристальный единорог","icon":"🦄","rarity":"legendary","price":3800},
+    "skin_prism": {"type":"skin","name":"Призматический","icon":"💠","rarity":"legendary","price":3600},
+    "effect_lightning_crown": {"type":"effect","name":"Грозовой разряд","icon":"⚡","rarity":"legendary","price":4000},
 }
 SHOP_CHESTS = {
-    "normal": {"name":"Обычный сундук","icon":"📦","price":150,"odds":{"common":80,"rare":20}},
-    "rare": {"name":"Редкий сундук","icon":"💎","price":400,"odds":{"rare":70,"epic":30}},
-    "epic": {"name":"Эпический сундук","icon":"🔮","price":900,"odds":{"epic":85,"legendary":15}},
-    "legendary": {"name":"Легендарный сундук","icon":"👑","price":2000,"odds":{"epic":45,"legendary":55}},
+    "normal": {"name":"Обычный сундук","icon":"📦","price":150,"drop_chance":80,"refund":37,"rewards":["pet_bunny","skin_mint","effect_leaves"]},
+    "rare": {"name":"Редкий сундук","icon":"💎","price":400,"drop_chance":60,"refund":100,"rewards":["pet_fox","skin_ocean","effect_bubbles"]},
+    "epic": {"name":"Эпический сундук","icon":"🔮","price":900,"drop_chance":40,"refund":225,"rewards":["pet_phoenix","skin_galaxy","effect_portal"]},
+    "legendary": {"name":"Легендарный сундук","icon":"👑","price":2000,"drop_chance":20,"refund":500,"rewards":["pet_crystal","skin_prism","effect_lightning_crown"]},
 }
 
 TZ = timezone(timedelta(hours=3))  # Крым живёт по московскому времени
@@ -1312,20 +1324,20 @@ async def game_action(request: Request):
         chest = SHOP_CHESTS[item]
         if p["coins"] < chest["price"]:
             raise HTTPException(status_code=400, detail="no_coins")
-        rarity = random.choices(list(chest["odds"]), weights=list(chest["odds"].values()), k=1)[0]
-        pool = [k for k,v in SHOP_ITEMS.items() if v["rarity"] == rarity]
-        reward = random.choice(pool)
-        if reward in p["shop_owned"]:
-            await store.pipe([
-                ["HINCRBY", key, "coins", -chest["price"] + 100],
-            ])
-            result = {"duplicate": True, "compensation": 100}
+        if random.randint(1, 100) > chest["drop_chance"]:
+            await store.pipe([["HINCRBY", key, "coins", -chest["price"] + chest["refund"]]])
+            result = {"won": False, "compensation": chest["refund"]}
         else:
-            await store.pipe([
-                ["HINCRBY", key, "coins", -chest["price"]],
-                ["HSET", key, "shop_owned", ",".join(p["shop_owned"] + [reward])],
-            ])
-            result = {"duplicate": False, "item": {"id": reward, **SHOP_ITEMS[reward]}}
+            reward = random.choice(chest["rewards"])
+            if reward in p["shop_owned"]:
+                await store.pipe([["HINCRBY", key, "coins", -chest["price"] + chest["refund"]]])
+                result = {"won": False, "duplicate": True, "compensation": chest["refund"]}
+            else:
+                await store.pipe([
+                    ["HINCRBY", key, "coins", -chest["price"]],
+                    ["HSET", key, "shop_owned", ",".join(p["shop_owned"] + [reward])],
+                ])
+                result = {"won": True, "item": {"id": reward, **SHOP_ITEMS[reward]}}
         return {"state": player_view(await load_player(uid)), "chest_result": result}
 
     elif kind in ("upgrade_jump", "upgrade_shield", "upgrade_magnet"):
