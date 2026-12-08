@@ -295,6 +295,26 @@ JUMP_MAX = 5
 UPGRADE_MAX = 5
 UPGRADE_COSTS = {"jump": [60, 100, 160, 240, 340], "shield": [80, 130, 200, 290, 400], "magnet": [70, 120, 190, 280, 390]}
 
+SHOP_ITEMS = {
+    "pet_cat": {"type":"pet","name":"Кот-компаньон","icon":"🐱","rarity":"common","price":350},
+    "pet_robot": {"type":"pet","name":"Мини-робот","icon":"🤖","rarity":"rare","price":700},
+    "pet_ghost": {"type":"pet","name":"Призрачный друг","icon":"👻","rarity":"epic","price":1400},
+    "pet_dragon": {"type":"pet","name":"Дракончик","icon":"🐉","rarity":"legendary","price":3000},
+    "skin_rose": {"type":"skin","name":"Розовый стиль","icon":"🌸","rarity":"common","price":300},
+    "skin_night": {"type":"skin","name":"Полуночный","icon":"🌙","rarity":"rare","price":650},
+    "skin_gold": {"type":"skin","name":"Золотой","icon":"✨","rarity":"epic","price":1300},
+    "effect_fire": {"type":"effect","name":"Огненный след","icon":"🔥","rarity":"rare","price":800},
+    "effect_rainbow": {"type":"effect","name":"Радужный след","icon":"🌈","rarity":"epic","price":1500},
+    "effect_stars": {"type":"effect","name":"Звёздная пыль","icon":"🌟","rarity":"epic","price":1700},
+    "effect_lightning": {"type":"effect","name":"Молния","icon":"⚡","rarity":"legendary","price":3500},
+}
+SHOP_CHESTS = {
+    "normal": {"name":"Обычный сундук","icon":"📦","price":150,"odds":{"common":80,"rare":20}},
+    "rare": {"name":"Редкий сундук","icon":"💎","price":400,"odds":{"rare":70,"epic":30}},
+    "epic": {"name":"Эпический сундук","icon":"🔮","price":900,"odds":{"epic":85,"legendary":15}},
+    "legendary": {"name":"Легендарный сундук","icon":"👑","price":2000,"odds":{"epic":45,"legendary":55}},
+}
+
 TZ = timezone(timedelta(hours=3))  # Крым живёт по московскому времени
 SYSTEM_IDS = {777000, 1087968824, 136817688}  # служебные аккаунты Telegram
 COUNTABLE = {
@@ -1121,6 +1141,10 @@ def parse_player(flat):
         "magnet": min(UPGRADE_MAX, int(d.get("magnet", 0))),
         "best": int(d.get("best", 0)),
         "meters": int(d.get("meters", d.get("best", 0))),
+        "shop_owned": [x for x in (d.get("shop_owned") or "").split(",") if x in SHOP_ITEMS],
+        "pet": d.get("pet", ""),
+        "skin": d.get("skin", ""),
+        "effect": d.get("effect", ""),
     }
 
 
@@ -1152,6 +1176,10 @@ def player_view(p):
         "best": p["best"],
         "meters": p["meters"],
         "chars": [{"id": k, "price": v} for k, v in CHARS.items()],
+        "shop_owned": p["shop_owned"],
+        "equipped": {"pet": p["pet"], "skin": p["skin"], "effect": p["effect"]},
+        "shop_items": [{"id": k, **v} for k, v in SHOP_ITEMS.items()],
+        "shop_chests": [{"id": k, **v} for k, v in SHOP_CHESTS.items()],
     }
 
 
@@ -1260,6 +1288,43 @@ async def game_action(request: Request):
             ["HINCRBY", key, "coins", -CHARS[item]],
             ["HSET", key, "owned", ",".join(p["owned"] + [item]), "char", item],
         ])
+
+    elif kind == "buy_shop_item":
+        if item not in SHOP_ITEMS or item in p["shop_owned"]:
+            raise HTTPException(status_code=400, detail="bad_item")
+        price = SHOP_ITEMS[item]["price"]
+        if p["coins"] < price:
+            raise HTTPException(status_code=400, detail="no_coins")
+        await store.pipe([
+            ["HINCRBY", key, "coins", -price],
+            ["HSET", key, "shop_owned", ",".join(p["shop_owned"] + [item])],
+        ])
+
+    elif kind == "equip_shop_item":
+        if item not in p["shop_owned"]:
+            raise HTTPException(status_code=400, detail="not_owned")
+        item_type = SHOP_ITEMS[item]["type"]
+        await store.cmd("HSET", key, item_type, item)
+
+    elif kind == "open_chest":
+        if item not in SHOP_CHESTS:
+            raise HTTPException(status_code=400, detail="bad_chest")
+        chest = SHOP_CHESTS[item]
+        if p["coins"] < chest["price"]:
+            raise HTTPException(status_code=400, detail="no_coins")
+        rarity = random.choices(list(chest["odds"]), weights=list(chest["odds"].values()), k=1)[0]
+        pool = [k for k,v in SHOP_ITEMS.items() if v["rarity"] == rarity]
+        reward = random.choice(pool)
+        if reward in p["shop_owned"]:
+            await store.cmd("HINCRBY", key, "coins", 100)
+            result = {"duplicate": True, "compensation": 100}
+        else:
+            await store.pipe([
+                ["HINCRBY", key, "coins", -chest["price"]],
+                ["HSET", key, "shop_owned", ",".join(p["shop_owned"] + [reward])],
+            ])
+            result = {"duplicate": False, "item": {"id": reward, **SHOP_ITEMS[reward]}}
+        return {"state": player_view(await load_player(uid)), "chest_result": result}
 
     elif kind in ("upgrade_jump", "upgrade_shield", "upgrade_magnet"):
         stat = kind.replace("upgrade_", "")
