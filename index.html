@@ -464,12 +464,16 @@ function rr(c,x,y,w,h,r){r=Math.min(r,w/2,h/2);c.beginPath();c.moveTo(x+r,y);c.a
 function drawChar(c,id,x,y,t,air){
   const bob=air?0:Math.abs(Math.sin(t*17))*-1.1;
   const stride=air?0:Math.sin(t*17)*3.2;
-  const p={
+  let p={
     earth:{coat:'#F5C7A8',mane:'#A94F83',light:'#F2A5C8',dark:'#78395F',eye:'#4B83A8',hoof:'#B97878',mark:'#E9B84F'},
     unicorn:{coat:'#E8D9FF',mane:'#7652B8',light:'#D8B8FF',dark:'#50347F',eye:'#5D72C7',hoof:'#A98BD8',mark:'#E8B95B'},
     pegasus:{coat:'#A9E3F2',mane:'#D95E9B',light:'#F7B4D0',dark:'#A83E78',eye:'#315A78',hoof:'#579DB8',mark:'#F6D36D'},
     alicorn:{coat:'#FFF0FA',mane:'#B66BD6',light:'#FFD0ED',dark:'#7846A8',eye:'#8053C7',hoof:'#C58BD5',mark:'#F7D56B'}
   }[id]||{coat:'#F5C7A8',mane:'#A94F83',light:'#F2A5C8',dark:'#78395F',eye:'#4B83A8',hoof:'#B97878',mark:'#E9B84F'};
+  const skin=G.player&&G.player.equipped?G.player.equipped.skin:'';
+  if(skin==='skin_rose')Object.assign(p,{coat:'#FFD6E8',mane:'#D65A9B',light:'#FFB7D7',dark:'#913A72',hoof:'#C56A9A'});
+  if(skin==='skin_night')Object.assign(p,{coat:'#B8C6F5',mane:'#29365F',light:'#8197DB',dark:'#182344',hoof:'#6676B7'});
+  if(skin==='skin_gold')Object.assign(p,{coat:'#FFE28A',mane:'#C47A18',light:'#FFF1B0',dark:'#89500F',hoof:'#D6A13C'});
   const stroke='#754B67';
   c.save();c.translate(x,y+bob);
   c.lineCap='round';c.lineJoin='round';
@@ -661,7 +665,7 @@ function renderPanel(){
  ${upgrade('magnet','Магнит монет','Увеличивает радиус притяжения монет',p.magnet,p.magnet_max,p.magnet_cost)}
  </div><div class="note mt2">Бонусы в забеге: ✦ щит защищает от одного столкновения, ✧ магнит притягивает монеты. Пегас может сделать второй прыжок в воздухе.</div>
  <div class="lbl mt2">Магазин раннера</div>
- <div class="card"><b>🎁 Сундуки</b><div class="note mt2">Повторный предмет превращается в 100 монет.</div><div class="stack mt2">${(p.shop_chests||[]).map(ch=>\`<button type="button" class="btn sm" data-chest="${ch.id}">${ch.icon} ${ch.name} · ${fmt(ch.price)} монет</button>\`).join('')}</div></div>
+ <div class="card"><b>🎁 Сундуки</b><div class="note mt2">Повторный предмет превращается в 100 монет.</div><div class="stack mt2">${(p.shop_chests||[]).map(ch=>\`<button type="button" class="btn sm" data-chest="${ch.id}">${ch.icon} ${ch.name} · ${fmt(ch.price)} монет <span style="font-size:11px;opacity:.8">(${Object.entries(ch.odds).map(([k,v])=>({common:'обычная',rare:'редкая',epic:'эпическая',legendary:'легендарная'}[k]+' '+v+'%').join(', ')})</span></button>\`).join('')}</div></div>
  <div class="lbl mt2">Питомцы, скины и эффекты</div><div class="stack">${(p.shop_items||[]).map(it=>{const own=(p.shop_owned||[]).includes(it.id),equipped=p.equipped&&p.equipped[it.type]===it.id;const rar={common:'Обычный',rare:'Редкий',epic:'Эпический',legendary:'Легендарный'}[it.rarity];return \`<div class="card"><div class="row"><div style="font-size:28px">${it.icon}</div><div style="flex:1;min-width:0"><b>${it.name}</b><div class="sub" style="font-size:11px">${rar} · ${({pet:'Питомец',skin:'Скин',effect:'Эффект бега'})[it.type]}</div></div><b>${own?'✓':fmt(it.price)+' 🪙'}</b></div><button type="button" class="btn sm mt2" data-${own?'equip':'shop-buy'}="${it.id}" ${equipped?'disabled':''}>${equipped?'Надето':own?'Экипировать':'Купить'}</button></div>\`;}).join('')}</div>`;
  el.querySelectorAll('.char').forEach(b=>b.onclick=()=>charAction(b.dataset.id));
  el.querySelectorAll('[data-upgrade]').forEach(b=>b.onclick=()=>{const id=b.dataset.upgrade;if(p.coins<(p[id+'_cost']||0))return toast('Не хватает монет');act({type:'upgrade_'+id});});
