@@ -307,24 +307,18 @@ SHOP_ITEMS = {
     "effect_rainbow": {"type":"effect","name":"Радужный след","icon":"🌈","rarity":"epic","price":1500},
     "effect_stars": {"type":"effect","name":"Звёздная пыль","icon":"🌟","rarity":"epic","price":1700},
     "effect_lightning": {"type":"effect","name":"Молния","icon":"⚡","rarity":"legendary","price":3500},
-    "pet_bunny": {"type":"pet","name":"Кролик-пушистик","icon":"🐰","rarity":"common","price":320,"chest_only":True},
-    "skin_mint": {"type":"skin","name":"Мятная свежесть","icon":"🍃","rarity":"common","price":280,"chest_only":True},
-    "effect_leaves": {"type":"effect","name":"Осенние листья","icon":"🍂","rarity":"common","price":300,"chest_only":True},
-    "pet_fox": {"type":"pet","name":"Лисёнок","icon":"🦊","rarity":"rare","price":750,"chest_only":True},
-    "skin_ocean": {"type":"skin","name":"Глубины океана","icon":"🌊","rarity":"rare","price":720,"chest_only":True},
-    "effect_bubbles": {"type":"effect","name":"Мыльные пузыри","icon":"🫧","rarity":"rare","price":780,"chest_only":True},
-    "pet_phoenix": {"type":"pet","name":"Феникс","icon":"🔥","rarity":"epic","price":1600,"chest_only":True},
-    "skin_galaxy": {"type":"skin","name":"Галактика","icon":"🌌","rarity":"epic","price":1500,"chest_only":True},
-    "effect_portal": {"type":"effect","name":"Портальный разлом","icon":"🌀","rarity":"epic","price":1750,"chest_only":True},
-    "pet_crystal": {"type":"pet","name":"Кристальный единорог","icon":"🦄","rarity":"legendary","price":3800,"chest_only":True},
-    "skin_prism": {"type":"skin","name":"Призматический","icon":"💠","rarity":"legendary","price":3600,"chest_only":True},
-    "effect_lightning_crown": {"type":"effect","name":"Грозовой разряд","icon":"⚡","rarity":"legendary","price":4000,"chest_only":True},
-}
-SHOP_CHESTS = {
-    "normal": {"name":"Обычный сундук","icon":"📦","price":150,"drop_chance":80,"refund":37,"rewards":["pet_bunny","skin_mint","effect_leaves"]},
-    "rare": {"name":"Редкий сундук","icon":"💎","price":400,"drop_chance":60,"refund":100,"rewards":["pet_fox","skin_ocean","effect_bubbles"]},
-    "epic": {"name":"Эпический сундук","icon":"🔮","price":900,"drop_chance":40,"refund":225,"rewards":["pet_phoenix","skin_galaxy","effect_portal"]},
-    "legendary": {"name":"Легендарный сундук","icon":"👑","price":2000,"drop_chance":20,"refund":500,"rewards":["pet_crystal","skin_prism","effect_lightning_crown"]},
+    "pet_bunny": {"type":"pet","name":"Кролик-пушистик","icon":"🐰","rarity":"common","price":320},
+    "skin_mint": {"type":"skin","name":"Мятная свежесть","icon":"🍃","rarity":"common","price":280},
+    "effect_leaves": {"type":"effect","name":"Осенние листья","icon":"🍂","rarity":"common","price":300},
+    "pet_fox": {"type":"pet","name":"Лисёнок","icon":"🦊","rarity":"rare","price":750},
+    "skin_ocean": {"type":"skin","name":"Глубины океана","icon":"🌊","rarity":"rare","price":720},
+    "effect_bubbles": {"type":"effect","name":"Мыльные пузыри","icon":"🫧","rarity":"rare","price":780},
+    "pet_phoenix": {"type":"pet","name":"Феникс","icon":"🔥","rarity":"epic","price":1600},
+    "skin_galaxy": {"type":"skin","name":"Галактика","icon":"🌌","rarity":"epic","price":1500},
+    "effect_portal": {"type":"effect","name":"Портальный разлом","icon":"🌀","rarity":"epic","price":1750},
+    "pet_crystal": {"type":"pet","name":"Кристальный единорог","icon":"🦄","rarity":"legendary","price":3800},
+    "skin_prism": {"type":"skin","name":"Призматический","icon":"💠","rarity":"legendary","price":3600},
+    "effect_lightning_crown": {"type":"effect","name":"Грозовой разряд","icon":"⚡","rarity":"legendary","price":4000},
 }
 
 TZ = timezone(timedelta(hours=3))  # Крым живёт по московскому времени
@@ -1191,7 +1185,6 @@ def player_view(p):
         "shop_owned": p["shop_owned"],
         "equipped": {"pet": p["pet"], "skin": p["skin"], "effect": p["effect"]},
         "shop_items": [{"id": k, **v} for k, v in SHOP_ITEMS.items()],
-        "shop_chests": [{"id": k, **v} for k, v in SHOP_CHESTS.items()],
     }
 
 
@@ -1302,7 +1295,7 @@ async def game_action(request: Request):
         ])
 
     elif kind == "buy_shop_item":
-        if item not in SHOP_ITEMS or item in p["shop_owned"] or SHOP_ITEMS[item].get("chest_only"):
+        if item not in SHOP_ITEMS or item in p["shop_owned"]:
             raise HTTPException(status_code=400, detail="bad_item")
         price = SHOP_ITEMS[item]["price"]
         if p["coins"] < price:
@@ -1317,28 +1310,6 @@ async def game_action(request: Request):
             raise HTTPException(status_code=400, detail="not_owned")
         item_type = SHOP_ITEMS[item]["type"]
         await store.cmd("HSET", key, item_type, item)
-
-    elif kind == "open_chest":
-        if item not in SHOP_CHESTS:
-            raise HTTPException(status_code=400, detail="bad_chest")
-        chest = SHOP_CHESTS[item]
-        if p["coins"] < chest["price"]:
-            raise HTTPException(status_code=400, detail="no_coins")
-        if random.randint(1, 100) > chest["drop_chance"]:
-            await store.pipe([["HINCRBY", key, "coins", -chest["price"] + chest["refund"]]])
-            result = {"won": False, "compensation": chest["refund"]}
-        else:
-            reward = random.choice(chest["rewards"])
-            if reward in p["shop_owned"]:
-                await store.pipe([["HINCRBY", key, "coins", -chest["price"] + chest["refund"]]])
-                result = {"won": False, "duplicate": True, "compensation": chest["refund"]}
-            else:
-                await store.pipe([
-                    ["HINCRBY", key, "coins", -chest["price"]],
-                    ["HSET", key, "shop_owned", ",".join(p["shop_owned"] + [reward])],
-                ])
-                result = {"won": True, "item": {"id": reward, **SHOP_ITEMS[reward]}}
-        return {"state": player_view(await load_player(uid)), "chest_result": result}
 
     elif kind in ("upgrade_jump", "upgrade_shield", "upgrade_magnet"):
         stat = kind.replace("upgrade_", "")
