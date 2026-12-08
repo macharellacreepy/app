@@ -665,13 +665,11 @@ function renderPanel(){
  ${upgrade('magnet','Магнит монет','Увеличивает радиус притяжения монет',p.magnet,p.magnet_max,p.magnet_cost)}
  </div><div class="note mt2">Бонусы в забеге: ✦ щит защищает от одного столкновения, ✧ магнит притягивает монеты. Пегас может сделать второй прыжок в воздухе.</div>
  <div class="lbl mt2">Магазин раннера</div>
- <div class="card"><b>🎁 Сундуки</b><div class="note mt2">У каждого сундука собственная коллекция. Если предмет не выпадет или окажется дубликатом, вернётся 25% цены.</div><div class="stack mt2">${(p.shop_chests||[]).map(ch=>'<button type="button" class="btn sm" data-chest="'+ch.id+'">'+ch.icon+' '+ch.name+' · '+fmt(ch.price)+' монет <span style="font-size:11px;opacity:.8">(шанс '+ch.drop_chance+'%)</span></button>').join('')}</div></div>
  <div class="lbl mt2">Питомцы, скины и эффекты</div><div class="stack">${(p.shop_items||[]).map(it=>{const own=(p.shop_owned||[]).includes(it.id),equipped=p.equipped&&p.equipped[it.type]===it.id;const rar={common:'Обычный',rare:'Редкий',epic:'Эпический',legendary:'Легендарный'}[it.rarity];return '<div class="card"><div class="row"><div style="font-size:28px">'+it.icon+'</div><div style="flex:1;min-width:0"><b>'+it.name+'</b><div class="sub" style="font-size:11px">'+rar+' · '+({pet:'Питомец',skin:'Скин',effect:'Эффект бега'}[it.type])+'</div></div><b>'+(own?'✓':fmt(it.price)+' 🪙')+'</b></div><button type="button" class="btn sm mt2" data-'+(own?'equip':'shop-buy')+'="'+it.id+'" '+(equipped||(!own&&it.chest_only)?'disabled':'')+'>'+(equipped?'Надето':own?'Экипировать':it.chest_only?'Только из сундука':'Купить')+'</button></div>';}).join('')}</div>;
  el.querySelectorAll('.char').forEach(b=>b.onclick=()=>charAction(b.dataset.id));
  el.querySelectorAll('[data-upgrade]').forEach(b=>b.onclick=()=>{const id=b.dataset.upgrade;if(p.coins<(p[id+'_cost']||0))return toast('Не хватает монет');act({type:'upgrade_'+id});});
  el.querySelectorAll('[data-shop-buy]').forEach(b=>b.onclick=()=>shopAction('buy_shop_item',b.dataset.shopBuy));
  el.querySelectorAll('[data-equip]').forEach(b=>b.onclick=()=>shopAction('equip_shop_item',b.dataset.equip));
- el.querySelectorAll('[data-chest]').forEach(b=>b.onclick=()=>openShopChest(b.dataset.chest));
 }
 async function charAction(id){
  const p=G.player;if(p.owned.includes(id)){if(p.char!==id)act({type:'select_char',id});return;}
@@ -679,7 +677,6 @@ async function charAction(id){
 }
 async function act(body){try{G.player=await api('/api/game/action',body);renderPanel();updateHud();syncMagicButton();}catch(e){toast(e.code==='no_coins'?'Не хватает монет':e.code==='max_level'?'Максимальный уровень':'Не получилось');}}
 async function shopAction(type,id){try{G.player=await api('/api/game/action',{type,id});renderPanel();updateHud();toast(type==='equip_shop_item'?'Предмет экипирован':'Покупка сохранена');}catch(e){toast(e.code==='no_coins'?'Не хватает монет':'Не получилось выполнить действие');}}
-async function openShopChest(id){try{const r=await api('/api/game/action',{type:'open_chest',id});G.player=r.state;renderPanel();updateHud();const prize=r.chest_result;toast(prize.won?prize.item.icon+' '+prize.item.name+' — предмет получен':(prize.duplicate?'Дубликат! ':'Не повезло! ')+'Возвращено '+fmt(prize.compensation)+' монет');}catch(e){toast(e.code==='no_coins'?'Не хватает монет':'Сундук не открылся');}}
 
 /* ---------- ЛИДЕРЫ ---------- */
 async function showLeaders(period) {
