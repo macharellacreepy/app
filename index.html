@@ -639,7 +639,7 @@ async function gameOver(){
  catch(e){const si=$('#saveinfo');if(si)si.textContent='Не удалось сохранить результат';}
 }
 function updateHud(){if(!G.hud.coins)return;G.hud.coins.textContent=fmt(G.player.coins);G.hud.rec.textContent=fmt(G.player.best)+' м';if(G.hud.meters)G.hud.meters.textContent=fmt(G.player.meters||0);}
-async function showGame(){
+async async function showGame(){
  loading('game');try{G.player=await api('/api/game/state');}catch(e){return fail(e,'game');}
  mount(`<div class="page">
  <div class="hud"><div style="display:flex;align-items:center;gap:8px">${ICON.coin}<div class="v" id="hc">${fmt(G.player.coins)}</div></div><div style="text-align:center"><div class="sub" style="font-size:12px">Дистанция</div><div class="v" id="hd">0 м</div></div><div style="text-align:right"><div class="sub" style="font-size:12px">Рекорд</div><div class="v" id="hr" style="color:var(--lime)">${fmt(G.player.best)} м</div><div class="sub" style="font-size:11px">Всего: <span id="hm">${fmt(G.player.meters||0)}</span> м</div></div></div>
