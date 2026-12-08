@@ -1238,7 +1238,7 @@ async def game_run(request: Request):
         raise HTTPException(status_code=400, detail="bad_run")
 
     # Простая защита от накрутки: скорость и число монет ограничены
-    if dur < 1 or dist < 0 or coins < 0 or dist > 75 * dur + 20 or coins > dist // 3 + 3 or coins > 300:
+    if dur < 1 or dist < 0 or coins < 0 or dist > 75 * dur + 20 or coins > dist // 3 + 3:
         raise HTTPException(status_code=400, detail="bad_run")
 
     score = dist + coins * 10
