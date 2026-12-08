@@ -1316,7 +1316,9 @@ async def game_action(request: Request):
         pool = [k for k,v in SHOP_ITEMS.items() if v["rarity"] == rarity]
         reward = random.choice(pool)
         if reward in p["shop_owned"]:
-            await store.cmd("HINCRBY", key, "coins", 100)
+            await store.pipe([
+                ["HINCRBY", key, "coins", -chest["price"] + 100],
+            ])
             result = {"duplicate": True, "compensation": 100}
         else:
             await store.pipe([
