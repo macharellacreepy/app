@@ -1190,6 +1190,7 @@ def player_view(p):
         "shop_owned": p["shop_owned"],
         "equipped": {"pet": p["pet"], "skin": p["skin"], "effect": p["effect"]},
         "shop_items": [{"id": k, **v} for k, v in SHOP_ITEMS.items() if v["type"] == "skin"],
+        "reward_items": [{"id": k, **v} for k, v in SHOP_ITEMS.items() if v["type"] in ("pet", "effect")],
         "chests": [{"id": k, **v} for k, v in CHESTS.items()],
     }
 
