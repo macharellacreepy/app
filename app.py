@@ -296,29 +296,34 @@ UPGRADE_MAX = 5
 UPGRADE_COSTS = {"jump": [60, 100, 160, 240, 340], "shield": [80, 130, 200, 290, 400], "magnet": [70, 120, 190, 280, 390]}
 
 SHOP_ITEMS = {
-    "pet_cat": {"type":"pet","name":"Кот-компаньон","icon":"🐱","rarity":"common","price":350},
-    "pet_robot": {"type":"pet","name":"Мини-робот","icon":"🤖","rarity":"rare","price":700},
-    "pet_ghost": {"type":"pet","name":"Призрачный друг","icon":"👻","rarity":"epic","price":1400},
-    "pet_dragon": {"type":"pet","name":"Дракончик","icon":"🐉","rarity":"legendary","price":3000},
+    "pet_cat": {"type":"pet","name":"Кот-компаньон","icon":"cat","rarity":"common"},
+    "pet_robot": {"type":"pet","name":"Мини-робот","icon":"robot","rarity":"rare"},
+    "pet_ghost": {"type":"pet","name":"Призрачный друг","icon":"ghost","rarity":"epic"},
+    "pet_dragon": {"type":"pet","name":"Дракончик","icon":"dragon","rarity":"legendary"},
     "skin_rose": {"type":"skin","name":"Розовый стиль","icon":"🌸","rarity":"common","price":300},
     "skin_night": {"type":"skin","name":"Полуночный","icon":"🌙","rarity":"rare","price":650},
     "skin_gold": {"type":"skin","name":"Золотой","icon":"✨","rarity":"epic","price":1300},
-    "effect_fire": {"type":"effect","name":"Огненный след","icon":"🔥","rarity":"rare","price":800},
-    "effect_rainbow": {"type":"effect","name":"Радужный след","icon":"🌈","rarity":"epic","price":1500},
-    "effect_stars": {"type":"effect","name":"Звёздная пыль","icon":"🌟","rarity":"epic","price":1700},
-    "effect_lightning": {"type":"effect","name":"Молния","icon":"⚡","rarity":"legendary","price":3500},
-    "pet_bunny": {"type":"pet","name":"Кролик-пушистик","icon":"🐰","rarity":"common","price":320},
+    "effect_fire": {"type":"effect","name":"Огненный след","icon":"fire","rarity":"rare"},
+    "effect_rainbow": {"type":"effect","name":"Радужный след","icon":"rainbow","rarity":"epic"},
+    "effect_stars": {"type":"effect","name":"Звёздная пыль","icon":"stars","rarity":"epic"},
+    "effect_lightning": {"type":"effect","name":"Молния","icon":"lightning","rarity":"legendary"},
+    "pet_bunny": {"type":"pet","name":"Кролик-пушистик","icon":"bunny","rarity":"common"},
     "skin_mint": {"type":"skin","name":"Мятная свежесть","icon":"🍃","rarity":"common","price":280},
-    "effect_leaves": {"type":"effect","name":"Осенние листья","icon":"🍂","rarity":"common","price":300},
-    "pet_fox": {"type":"pet","name":"Лисёнок","icon":"🦊","rarity":"rare","price":750},
+    "effect_leaves": {"type":"effect","name":"Осенние листья","icon":"leaves","rarity":"common"},
+    "pet_fox": {"type":"pet","name":"Лисёнок","icon":"fox","rarity":"rare"},
     "skin_ocean": {"type":"skin","name":"Глубины океана","icon":"🌊","rarity":"rare","price":720},
-    "effect_bubbles": {"type":"effect","name":"Мыльные пузыри","icon":"🫧","rarity":"rare","price":780},
-    "pet_phoenix": {"type":"pet","name":"Феникс","icon":"🔥","rarity":"epic","price":1600},
+    "effect_bubbles": {"type":"effect","name":"Мыльные пузыри","icon":"bubbles","rarity":"rare"},
+    "pet_phoenix": {"type":"pet","name":"Феникс","icon":"phoenix","rarity":"epic"},
     "skin_galaxy": {"type":"skin","name":"Галактика","icon":"🌌","rarity":"epic","price":1500},
-    "effect_portal": {"type":"effect","name":"Портальный разлом","icon":"🌀","rarity":"epic","price":1750},
-    "pet_crystal": {"type":"pet","name":"Кристальный единорог","icon":"🦄","rarity":"legendary","price":3800},
+    "effect_portal": {"type":"effect","name":"Портальный разлом","icon":"portal","rarity":"epic"},
+    "pet_crystal": {"type":"pet","name":"Кристальный единорог","icon":"crystal","rarity":"legendary"},
     "skin_prism": {"type":"skin","name":"Призматический","icon":"💠","rarity":"legendary","price":3600},
-    "effect_lightning_crown": {"type":"effect","name":"Грозовой разряд","icon":"⚡","rarity":"legendary","price":4000},
+    "effect_lightning_crown": {"type":"effect","name":"Грозовой разряд","icon":"crown","rarity":"legendary"},
+}
+CHESTS = {
+    "wood": {"name":"Деревянный сундук","price":450,"weights":{"common":65,"rare":25,"epic":9,"legendary":1}},
+    "silver": {"name":"Серебряный сундук","price":1100,"weights":{"common":25,"rare":45,"epic":25,"legendary":5}},
+    "crystal": {"name":"Кристальный сундук","price":2400,"weights":{"common":5,"rare":25,"epic":50,"legendary":20}},
 }
 
 TZ = timezone(timedelta(hours=3))  # Крым живёт по московскому времени
@@ -1184,7 +1189,8 @@ def player_view(p):
         "chars": [{"id": k, "price": v} for k, v in CHARS.items()],
         "shop_owned": p["shop_owned"],
         "equipped": {"pet": p["pet"], "skin": p["skin"], "effect": p["effect"]},
-        "shop_items": [{"id": k, **v} for k, v in SHOP_ITEMS.items()],
+        "shop_items": [{"id": k, **v} for k, v in SHOP_ITEMS.items() if v["type"] == "skin"],
+        "chests": [{"id": k, **v} for k, v in CHESTS.items()],
     }
 
 
@@ -1295,7 +1301,7 @@ async def game_action(request: Request):
         ])
 
     elif kind == "buy_shop_item":
-        if item not in SHOP_ITEMS or item in p["shop_owned"]:
+        if item not in SHOP_ITEMS or SHOP_ITEMS[item]["type"] != "skin" or item in p["shop_owned"]:
             raise HTTPException(status_code=400, detail="bad_item")
         price = SHOP_ITEMS[item]["price"]
         if p["coins"] < price:
@@ -1304,6 +1310,32 @@ async def game_action(request: Request):
             ["HINCRBY", key, "coins", -price],
             ["HSET", key, "shop_owned", ",".join(p["shop_owned"] + [item])],
         ])
+
+    elif kind == "open_chest":
+        if item not in CHESTS:
+            raise HTTPException(status_code=400, detail="bad_chest")
+        chest = CHESTS[item]
+        if p["coins"] < chest["price"]:
+            raise HTTPException(status_code=400, detail="no_coins")
+        available = [k for k, v in SHOP_ITEMS.items() if v["type"] in ("pet", "effect") and v["rarity"] in chest["weights"] and k not in p["shop_owned"]]
+        if not available:
+            raise HTTPException(status_code=400, detail="all_rewards_owned")
+        pool = []
+        for rarity, weight in chest["weights"].items():
+            pool.extend([rarity] * weight)
+        chosen_rarity = random.choice(pool)
+        candidates = [k for k in available if SHOP_ITEMS[k]["rarity"] == chosen_rarity]
+        while not candidates:
+            chosen_rarity = random.choice(pool)
+            candidates = [k for k in available if SHOP_ITEMS[k]["rarity"] == chosen_rarity]
+        reward = random.choice(candidates)
+        await store.pipe([
+            ["HINCRBY", key, "coins", -chest["price"]],
+            ["HSET", key, "shop_owned", ",".join(p["shop_owned"] + [reward])],
+        ])
+        result = player_view(await load_player(uid))
+        result["reward"] = {"id": reward, **SHOP_ITEMS[reward]}
+        return result
 
     elif kind == "equip_shop_item":
         if item not in p["shop_owned"]:
