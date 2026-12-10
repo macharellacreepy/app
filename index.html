@@ -630,7 +630,7 @@ function syncMagicButton(){const gw=$('#gw');if(!gw)return;let b=$('#magic');if(
 function castMagic(){const r=G.run;if(!G.running||!r||!['unicorn','alicorn'].includes(G.player.char))return;if(r.magicCd>0)return toast('Магия перезаряжается');if(G.player.char==='alicorn'){const targets=r.obs.filter(o=>!o.broken&&o.x>=PX-10&&o.x<=PX+250);if(!targets.length)return toast('Рядом нет преград');targets.forEach(o=>o.broken=true);r.magicCd=5;r.flash=.35;return;}const target=r.obs.filter(o=>o.type==='wood'&&!o.broken&&o.x>=PX-4&&o.x<=PX+220).sort((a,b)=>a.x-b.x)[0];if(!target)return toast('Рядом нет деревянной преграды');target.broken=true;r.magicCd=1.1;r.flash=.12;}
  function jump(){
  const r=G.run;if(!G.running||!r)return;
- const max=G.player.char==='pegasus'?2:1;
+ const max=(G.player.char==='pegasus'||G.player.char==='alicorn')?2:1;
  if(r.jumps<max){r.vy=-(r.jumps?430:jumpV());r.jumps++;r.air=true;}
 }
 function tick(now){const dt=Math.min(.033,(now-G.last)/1000);G.last=now;update(G.run,dt);draw(G.run);if(G.run.over)return gameOver();G.raf=requestAnimationFrame(tick);}
