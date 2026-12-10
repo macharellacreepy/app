@@ -680,11 +680,12 @@ function renderPanel(){
  el.querySelectorAll('[data-chest]').forEach(b=>b.onclick=()=>openGameChest(b.dataset.chest,b));
 }
 async function charAction(id){
- const p=G.player;if(p.owned.includes(id)){if(p.char!==id)act({type:'select_char',id});return;}
- if(id==='alicorn'&&p.alicorn_available){await act({type:'buy_char',id});return;}
- toast(id==='alicorn'?'Аликорн доступен только лидеру общего рейтинга за 5000 монет.':'Покупки закрыты: монеты можно тратить только на сундуки.');
+ const p=G.player;
+ if(p.owned.includes(id)){if(p.char!==id)await act({type:'select_char',id});return;}
+ if(id==='alicorn'&&!p.alicorn_available){toast('Аликорн доступен только лидеру общего рейтинга за 5000 монет.');return;}
+ await act({type:'buy_char',id});
 }
-async function act(body){try{G.player=await api('/api/game/action',body);renderPanel();updateHud();syncMagicButton();}catch(e){toast(e.code==='no_coins'?'Не хватает монет':e.code==='max_level'?'Максимальный уровень':'Не получилось');}}
+async function act(body){try{G.player=await api('/api/game/action',body);renderPanel();updateHud();syncMagicButton();}catch(e){toast(e.code==='no_coins'?'Не хватает монет':e.code==='max_level'?'Максимальный уровень':e.code==='alicorn_locked'?'Аликорн доступен только лидеру общего рейтинга за 5000 монет.':e.code==='bad_item'?'Этот пони уже куплен или недоступен':'Не получилось выполнить покупку');}}
 async function chestReveal(reward,chestId){return new Promise(resolve=>{const el=document.createElement('div');el.className='chest-reveal';const rarity={common:'ОБЫЧНАЯ НАГРАДА',rare:'РЕДКАЯ НАГРАДА',epic:'ЭПИЧЕСКАЯ НАГРАДА',legendary:'ЛЕГЕНДАРНАЯ НАГРАДА'}[reward.rarity]||'НАГРАДА';el.innerHTML='<div class="chest-reveal-inner"><div class="chest-big">'+chestSticker(chestId,190)+'</div><div class="reward-art">'+rewardIcon(reward,140)+'</div><div class="reward-rarity">'+rarity+'</div><div class="reward-name">'+esc(reward.name)+'</div><div class="note">Новая награда добавлена в коллекцию</div><button class="btn sm" type="button">Забрать</button></div>';document.body.appendChild(el);setTimeout(()=>el.classList.add('opened'),1000);const close=()=>{el.remove();resolve();};el.querySelector('button').onclick=close;setTimeout(close,4200);});}
 async function openGameChest(id,b){if(b.disabled)return;b.disabled=true;b.textContent='Открываю…';try{const d=await api('/api/game/action',{type:'open_chest',id});await chestReveal(d.reward,id);G.player=d;renderPanel();updateHud();}catch(e){b.disabled=false;b.textContent='Открыть сундук';toast(e.code==='no_coins'?'Не хватает монет':e.code==='all_rewards_owned'?'Все награды уже собраны':'Не удалось открыть сундук');}}
 async function shopAction(type,id){try{G.player=await api('/api/game/action',{type,id});renderPanel();updateHud();toast(type==='equip_shop_item'?'Предмет экипирован':'Покупка сохранена');}catch(e){toast(e.code==='no_coins'?'Не хватает монет':'Не получилось выполнить действие');}}
