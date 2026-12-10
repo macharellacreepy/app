@@ -459,7 +459,7 @@ const CHAR_DESC = {
   earth:'Обычная пони. Надёжный старт без особых способностей.',
   unicorn:'Магия рога ломает ТОЛЬКО деревянные преграды.',
   pegasus:'Мощные крылья дают более длинный и высокий прыжок.',
-  alicorn:'Редкий персонаж. Открывается за 1-е место в общем рейтинге и 5000 монет.'
+  alicorn:'Лидер общего рейтинга может купить аликорна за 5000 монет. Если тебя обгонят — он закроется.'
 };
 function rr(c,x,y,w,h,r){r=Math.min(r,w/2,h/2);c.beginPath();c.moveTo(x+r,y);c.arcTo(x+w,y,x+w,y+h,r);c.arcTo(x+w,y+h,x,y+h,r);c.arcTo(x,y+h,x,y,r);c.arcTo(x,y,x+w,y,r);c.closePath();}
 function drawChar(c,id,x,y,t,air){
@@ -626,8 +626,8 @@ function draw(r){
 }
 function setupCanvas(){const cv=$('#cv');if(!cv)return;G.cv=cv;G.ctx=cv.getContext('2d');const r=cv.getBoundingClientRect(),dpr=Math.min(window.devicePixelRatio||1,2);cv.width=Math.round(r.width*dpr);cv.height=Math.round(r.height*dpr);G.scale=cv.width/GW;draw(newRun());}
 function stopGame(){cancelAnimationFrame(G.raf);G.running=false;}
-function syncMagicButton(){const gw=$('#gw');if(!gw)return;let b=$('#magic');if(G.player.char==='unicorn'){if(!b){b=document.createElement('button');b.type='button';b.className='game-magic';b.id='magic';b.textContent='✨ Магия';b.onclick=e=>{e.stopPropagation();castMagic();};gw.appendChild(b);}}else if(b)b.remove();}
-function castMagic(){const r=G.run;if(!G.running||!r||G.player.char!=='unicorn')return;if(r.magicCd>0)return toast('Магия перезаряжается');const target=r.obs.filter(o=>o.type==='wood'&&!o.broken&&o.x>=PX-4&&o.x<=PX+220).sort((a,b)=>a.x-b.x)[0];if(!target)return toast('Рядом нет деревянной преграды');target.broken=true;r.magicCd=1.1;r.flash=.12;}
+function syncMagicButton(){const gw=$('#gw');if(!gw)return;let b=$('#magic');if(G.player.char==='unicorn'||G.player.char==='alicorn'){if(!b){b=document.createElement('button');b.type='button';b.className='game-magic';b.id='magic';gw.appendChild(b);b.onclick=e=>{e.stopPropagation();castMagic();};}b.textContent=G.player.char==='alicorn'?'✨ Всплеск магии':'✨ Магия';}else if(b)b.remove();}
+function castMagic(){const r=G.run;if(!G.running||!r||!['unicorn','alicorn'].includes(G.player.char))return;if(r.magicCd>0)return toast('Магия перезаряжается');if(G.player.char==='alicorn'){const targets=r.obs.filter(o=>!o.broken&&o.x>=PX-10&&o.x<=PX+250);if(!targets.length)return toast('Рядом нет преград');targets.forEach(o=>o.broken=true);r.magicCd=5;r.flash=.35;return;}const target=r.obs.filter(o=>o.type==='wood'&&!o.broken&&o.x>=PX-4&&o.x<=PX+220).sort((a,b)=>a.x-b.x)[0];if(!target)return toast('Рядом нет деревянной преграды');target.broken=true;r.magicCd=1.1;r.flash=.12;}
  function jump(){
  const r=G.run;if(!G.running||!r)return;
  const max=G.player.char==='pegasus'?2:1;
