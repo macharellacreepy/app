@@ -1200,15 +1200,38 @@ async def load_player(uid):
     return parse_player(flat)
 
 
+async def sync_alicorn_race():
+    """Аликорн принадлежит лидеру общего рейтинга; при потере лидерства закрывается."""
+    leaders = await store.cmd("ZREVRANGE", "lb:all", 0, 1)
+    leader = str(leaders[0]) if leaders else ""
+    previous = await store.cmd("GET", "alicorn:holder")
+    if previous and str(previous) != leader:
+        old = await load_player(str(previous))
+        if "alicorn" in old["owned"]:
+            old["owned"].remove("alicorn")
+            fields = ["owned", ",".join(old["owned"])]
+            if old["char"] == "alicorn":
+                fields += ["char", "earth"]
+            await store.cmd("HSET", f"p:{previous}", *fields)
+        await store.cmd("DEL", "alicorn:holder")
+    # Миграция прежнего владельца: если он уже не лидер, закрываем персонажа.
+    if len(leaders) > 1:
+        second = str(leaders[1])
+        old = await load_player(second)
+        if "alicorn" in old["owned"]:
+            old["owned"].remove("alicorn")
+            fields = ["owned", ",".join(old["owned"])]
+            if old["char"] == "alicorn":
+                fields += ["char", "earth"]
+            await store.cmd("HSET", f"p:{second}", *fields)
+    return leader
+
+
 async def maybe_unlock_alicorn(uid, player=None):
-    """Аликорн навсегда открывается при 1-м месте общего рейтинга и 5000 монет."""
     p = player or await load_player(uid)
-    if "alicorn" in p["owned"] or p["coins"] < 5000:
-        return p
-    rank = await store.cmd("ZREVRANK", "lb:all", uid)
-    if rank == 0:
-        p["owned"].append("alicorn")
-        await store.cmd("HSET", f"p:{uid}", "owned", ",".join(p["owned"]))
+    leader = await sync_alicorn_race()
+    if str(uid) == leader and "alicorn" in p["owned"]:
+        await store.cmd("SET", "alicorn:holder", str(uid))
     return p
 
 
@@ -1263,6 +1286,7 @@ async def game_run(request: Request):
         cmds.append(["HSET", f"p:{uid}", "best", dist])
     await store.pipe(cmds)
 
+    await sync_alicorn_race()
     state = player_view(await maybe_unlock_alicorn(uid))
     return {"state": state, "score": score, "record": record}
 
@@ -1280,7 +1304,7 @@ async def game_action(request: Request):
     p = await load_player(uid)
     key = f"p:{uid}"
 
-    if kind in ("buy_char", "buy_shop_item", "upgrade_jump", "upgrade_shield", "upgrade_magnet"):
+    if kind in ("buy_shop_item", "upgrade_jump", "upgrade_shield", "upgrade_magnet"):
         raise HTTPException(status_code=403, detail="chest_only")
 
     if kind == "select_char":
@@ -1292,10 +1316,14 @@ async def game_action(request: Request):
         if item not in CHARS or item in p["owned"]:
             raise HTTPException(status_code=400, detail="bad_item")
         if item == "alicorn":
-            rank = await store.cmd("ZREVRANK", "lb:all", uid)
-            if rank != 0 or p["coins"] < 5000:
+            leader = await sync_alicorn_race()
+            if str(uid) != leader or p["coins"] < 5000:
                 raise HTTPException(status_code=403, detail="alicorn_locked")
-            await store.cmd("HSET", key, "owned", ",".join(p["owned"] + ["alicorn"]), "char", "alicorn")
+            await store.pipe([
+                ["HINCRBY", key, "coins", -5000],
+                ["HSET", key, "owned", ",".join(p["owned"] + ["alicorn"]), "char", "alicorn"],
+                ["SET", "alicorn:holder", str(uid)],
+            ])
             return player_view(await load_player(uid))
         if p["coins"] < CHARS[item]:
             raise HTTPException(status_code=400, detail="no_coins")
