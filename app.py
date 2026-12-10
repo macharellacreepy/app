@@ -1189,7 +1189,7 @@ def player_view(p):
         "chars": [{"id": k, "price": v} for k, v in CHARS.items()],
         "shop_owned": p["shop_owned"],
         "equipped": {"pet": p["pet"], "skin": p["skin"], "effect": p["effect"]},
-        "shop_items": [{"id": k, **v} for k, v in SHOP_ITEMS.items() if v["type"] == "skin"],
+        "shop_items": [],
         "reward_items": [{"id": k, **v} for k, v in SHOP_ITEMS.items() if v["type"] in ("pet", "effect")],
         "chests": [{"id": k, **v} for k, v in CHESTS.items()],
     }
@@ -1279,6 +1279,9 @@ async def game_action(request: Request):
     item = data.get("id")
     p = await load_player(uid)
     key = f"p:{uid}"
+
+    if kind in ("buy_char", "buy_shop_item", "upgrade_jump", "upgrade_shield", "upgrade_magnet"):
+        raise HTTPException(status_code=403, detail="chest_only")
 
     if kind == "select_char":
         if item not in p["owned"]:
