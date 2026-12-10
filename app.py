@@ -1147,6 +1147,7 @@ def parse_player(flat):
         "life": int(d.get("life", 0)),
         "char": char,
         "owned": owned,
+        "alicorn_available": False,
         "jump": min(JUMP_MAX, int(d.get("jump", 0))),
         "shield": min(UPGRADE_MAX, int(d.get("shield", 0))),
         "magnet": min(UPGRADE_MAX, int(d.get("magnet", 0))),
@@ -1175,6 +1176,7 @@ def player_view(p):
         "progress": p["life"] % 100,
         "char": p["char"],
         "owned": p["owned"],
+        "alicorn_available": p.get("alicorn_available", False),
         "jump": p["jump"],
         "jump_max": JUMP_MAX,
         "jump_cost": jump_cost(p["jump"]),
@@ -1230,6 +1232,7 @@ async def sync_alicorn_race():
 async def maybe_unlock_alicorn(uid, player=None):
     p = player or await load_player(uid)
     leader = await sync_alicorn_race()
+    p["alicorn_available"] = str(uid) == leader and "alicorn" not in p["owned"] and p["coins"] >= 5000
     if str(uid) == leader and "alicorn" in p["owned"]:
         await store.cmd("SET", "alicorn:holder", str(uid))
     return p
