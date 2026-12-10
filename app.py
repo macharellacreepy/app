@@ -1307,9 +1307,6 @@ async def game_action(request: Request):
     p = await load_player(uid)
     key = f"p:{uid}"
 
-    if kind in ("buy_shop_item", "upgrade_jump", "upgrade_shield", "upgrade_magnet"):
-        raise HTTPException(status_code=403, detail="chest_only")
-
     if kind == "select_char":
         if item not in p["owned"]:
             raise HTTPException(status_code=400, detail="not_owned")
